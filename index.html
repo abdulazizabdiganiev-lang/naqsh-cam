@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><title>Nurafshon Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Studio"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#ffffff" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#191b1e" media="(prefers-color-scheme:dark)">
+<style>:root{--bg:#fff;--ink:#16181b;--mute:#5b6168;--line:#c3c8cd;color-scheme:light}@media(prefers-color-scheme:dark){:root{--bg:#191b1e;--ink:#f1f2f3;--mute:#a9afb6;--line:#4a4f56;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:17px/1.5 "Segoe UI",system-ui,sans-serif;padding:24px}
+main{width:min(420px,100%)}img{width:72px;height:72px;border-radius:16px;display:block}h1{font-size:26px;margin:18px 0 6px}p{margin:0 0 16px;color:var(--mute)}
+label{display:block;font-size:15px;margin-bottom:4px}input{width:100%;font:600 22px/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-transform:uppercase}
+button{width:100%;margin-top:12px;min-height:50px;border:0;border-radius:8px;background:#2f6f3e;color:#fff;font-family:inherit;font-weight:600;font-size:17px;cursor:pointer}button:disabled{opacity:.6}:focus-visible{outline:3px solid #d9361e;outline-offset:2px}
+#m{margin:14px 0 0;min-height:1.5em;color:var(--ink)}#ios{border:1px solid var(--line);border-radius:8px;padding:12px 14px;color:var(--ink)}</style></head><body>
+<main><img src="icon-180.png" alt=""><h1>Nurafshon Studio</h1><p id="t">Ochilmoqda...</p>
+<p id="ios" hidden>Avval bosh ekranga qo'shing: «Ulashish» tugmasi, keyin «Bosh ekranga qo'shish». Kodni o'sha belgidan ochilganda yozing.</p>
+<form id="f" hidden><label for="k">Kirish kodi</label><input id="k" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" maxlength="20"><button id="b">Ochish</button></form><p id="m" role="status"></p></main>
+<script src="yuk.js"></script><script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  function go() { location.replace('s/index.html' + location.hash); }
+  function ask(t) { $('t').textContent = t; $('f').hidden = false; var ios = /iPad|iPhone/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); $('ios').hidden = !ios || navigator.standalone === true; }
+  if (!('serviceWorker' in navigator) || !window.crypto || !crypto.subtle) { $('t').textContent = 'Bu brauzer mos kelmaydi. Safari yoki Chrome\'ni yangilang.'; return; }
+  var sw = navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; });
+  sw.then(YUK.holat).then(function (h) { if (h.kod && h.v && h.bor) return go(); if (h.kod) { $('t').textContent = 'Dastur yuklanmoqda...'; return YUK.ornat(h.kod).then(go); } ask('Kod bir marta so\'raladi. Keyin dastur internetsiz ham ochiladi.'); }).catch(function (e) { ask('Kodni yozing.'); $('m').textContent = YUK.xato(e); });
+  $('f').addEventListener('submit', function (e) { e.preventDefault(); var k = $('k').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (k.length !== 12) { $('m').textContent = 'Kod 12 ta belgidan iborat.'; return; } $('b').disabled = true; $('m').textContent = 'Yuklanmoqda...'; sw.then(function () { return YUK.ornat(k); }).then(function () { try { navigator.storage.persist(); } catch (x) { } go(); }).catch(function (x) { $('b').disabled = false; $('m').textContent = YUK.xato(x); }); });
+})();
+</script></body></html>
