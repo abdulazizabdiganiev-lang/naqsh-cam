@@ -6,7 +6,7 @@ const el = (t, c, x) => { const e = document.createElement(t); if (c) e.classNam
 let D = null; // { leaf, list, holesOf, title, st }
 
 export function openDrawing(leaf, list, holesOf, title, onClose) {
-  D = { leaf, list, holesOf, title, onClose, chain: false, origin: 0, back: null, pick: null, zoom: 1, px: 0, py: 0 };
+  D = { leaf, list, holesOf, title, onClose, chain: false, origin: 1, back: null, pick: null, zoom: 1, px: 0, py: 0 };
   $('dw').hidden = false; prepare(); render();
 }
 export const drawingOpen = () => !!D;

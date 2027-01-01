@@ -185,7 +185,7 @@ function start(h, data) {
       n.edgePos = () => g.e.attributes.position.array; n.plain = Math.abs((n.b[3] - n.b[0]) * (n.b[4] - n.b[1])) > 0;
     }
   })(root, null, false, false, []);
-  hinges();
+  hinges(); dots();
   anims.forEach(prepAnim);
   if (location.hash.includes('&info')) return info(h, data);
   try { R = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); } catch { return fail("Bu brauzer 3D ni ko'rsata olmaydi. Chrome'da oching."); }
@@ -202,9 +202,6 @@ function start(h, data) {
 function info(h, data) {
   const out = [JSON.stringify(h), `leaves=${leaves.length} fac=${leaves.filter((l) => l.fac).length} anims=${anims.length} ` + JSON.stringify(anims.map((a) => a.an))], dia = {};
   for (const o of holes) dia[`${o[6]}x${o[7]}`] = (dia[`${o[6]}x${o[7]}`] || 0) + 1;
-  (function f(L, d) {
-    for (const n of L) if (!n.hwIn && d < 3) { out.push('  '.repeat(d) + `${n.t} ${title(n)} | ${dims(n)} | ${n.count || ''}`); if (n.c) f(n.c, d + 1); }
-  })(root.c, 0);
   out.push('DBG ' + JSON.stringify(data.dbg || null), 'MATS ' + JSON.stringify(data.mats || null), 'UV ' + leaves.filter((l) => l.uv).slice(0, 8).map((l) => l.n + l.uv).join(' ; '));
   out.push('HOLES ' + JSON.stringify(dia), 'NOCUP ' + leaves.filter((l) => l.fac && !l.chain.length).map((l) => dims(l)).join('; '));
   const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
@@ -341,6 +338,43 @@ function swing(list, to) {
   })(t0);
 }
 const toggleOpen = () => swing(anims, $('bP').getAttribute('aria-pressed') === 'true' ? 0 : 1);
+/* ---------- teshiklar panel yuzasida ---------- */
+const DOT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+/** Har panelning yuzasiga teshik og'izlarini qo'yadi: evrovint va eksentrik qaysi tomondaligi ko'rinadi */
+function dots() {
+  const dark = new THREE.Color('#2e3436'), steel = new THREE.Color('#b4bac0'), w = holes.map((h) => new V(h[0], h[1], h[2]));
+  for (const l of leaves) {
+    if (l.t !== 'p') continue;
+    const near = l.box.clone().expandByScalar(45), inv = l.M.clone().invert(), lo = l.b, pos = [], col = [], done = new Set();
+    holes.forEach((h, i) => {
+      if (!near.containsPoint(w[i])) return;
+      const a = w[i].clone().applyMatrix4(inv), q = new V(h[3], h[4], h[5]).transformDirection(inv), A = a.toArray(), Q = q.toArray();
+      let t0 = -Infinity, t1 = Infinity, f0 = 0, f1 = 0;
+      for (let k = 0; k < 3; k++) {
+        if (Math.abs(Q[k]) < 1e-4) { if (A[k] < lo[k] - .1 || A[k] > lo[k + 3] + .1) return; continue; }
+        const u = (lo[k] - A[k]) / Q[k], v = (lo[k + 3] - A[k]) / Q[k];
+        if (Math.min(u, v) > t0) { t0 = Math.min(u, v); f0 = k; } if (Math.max(u, v) < t1) { t1 = Math.max(u, v); f1 = k; }
+      }
+      if (t1 - t0 < .5) return;
+      const put = (t, k, s) => {
+        const c = a.clone().addScaledVector(q, t), n = new V().setComponent(k, s), r = h[6] / 2, key = [k, s, h[6], ...c.toArray().map((x) => Math.round(x * 2))].join();
+        if (done.has(key)) return; done.add(key);
+        const e1 = new V().setComponent((k + 1) % 3, 1), e2 = new V().setComponent((k + 2) % 3, 1);
+        const disc = (rad, up, cl) => { const o = c.clone().addScaledVector(n, up); for (let i = 0; i < 18; i++) for (const g of [null, i, i + 1]) { const p = o.clone(); if (g != null) { const z = g / 18 * Math.PI * 2; p.addScaledVector(e1, Math.cos(z) * rad).addScaledVector(e2, Math.sin(z) * rad); } pos.push(p.x, p.y, p.z); col.push(cl.r, cl.g, cl.b); } };
+        disc(r, .25, dark);
+        const metal = (h[6] >= 14 && h[6] <= 16) || h[6] === 25 || (h[6] >= 6.5 && h[6] <= 7.5); // eksentrik va evrovint kallagi
+        if (metal) disc(r * .8, .45, steel);
+      };
+      if (t0 >= -1 && t0 <= h[7] - .3) put(t0, f0, Math.sign(-Q[f0]));
+      else if (t0 < -1 && t0 > -2) put(t0, f0, Math.sign(-Q[f0]));
+      if (t1 <= h[7] + .3 && t1 > 0) put(t1, f1, Math.sign(Q[f1]));
+    });
+    if (!pos.length) continue;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
+    l.dots = new THREE.Mesh(g, DOT); l.dots.matrixAutoUpdate = false; l.dots.raycast = () => {}; l.mesh.add(l.dots);
+  }
+}
+
 /* ---------- ko'rinish ---------- */
 const shown = (l) => inside(l, S.at) && !(S.fac && l.fac) && !(l.small && !S.hw && !S.xr) && !S.hidden.some((h) => inside(l, h));
 function refresh() {
@@ -350,7 +384,7 @@ function refresh() {
     const x = S.xr && !on;
     l.mesh.material = x ? (!l.hwIn ? XRAY : gh ? GHOST : l.t === 'f' ? XHW : m.n) : gh ? GHOST : on ? m.s : m.n;
     l.line.material = x ? (gh ? LINE_G : XLINE) : gh ? LINE_G : on ? LINE_S : LINE;
-    l.line.visible = !l.hwIn || l.big;
+    l.line.visible = !l.hwIn || l.big; if (l.dots) l.dots.visible = !gh && !x;
   }
   sheet();
   $('mB').setAttribute('aria-pressed', S.block); $('mD').setAttribute('aria-pressed', !S.block); $('bF').setAttribute('aria-pressed', S.fac);
