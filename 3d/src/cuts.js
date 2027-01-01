@@ -1,4 +1,6 @@
 // Panel sirtidan (uchburchaklardan) o'yiq, kesik va pazlarni topadi
+/** Chizmadagi son: butun songa 0.1 mm gacha yaqin bo'lsa butun qilib ko'rsatiladi (14.9 -> 15) */
+export const snap = (v) => { const n = Math.round(v); return Math.abs(v - n) < .105 ? n : Math.round(v * 10) / 10; };
 const R1 = (v) => Math.round(v * 20) / 20;
 
 function loops(tris) { // chegara qirralaridan yopiq konturlar
@@ -71,7 +73,7 @@ export function findCuts(pos, b, holes) {
   const at = (m, z) => { const o = []; for (const [k, t] of m) if (Math.abs(k - z) < .06) o.push(...t); return loops(o); };
   let F = at(up, T), B = at(dn, 0);
   if (!F.length) F = at(dn, T); if (!B.length) B = at(up, 0);
-  const big = (L) => L.reduce((m, p) => Math.abs(area(p)) > Math.abs(area(m)) ? p : m, L[0]), out = [], f = (v) => Math.round(v * 10) / 10;
+  const big = (L) => L.reduce((m, p) => Math.abs(area(p)) > Math.abs(area(m)) ? p : m, L[0]), out = [], f = snap;
   const same = (p, q) => box(p).every((v, i) => Math.abs(v - box(q)[i]) < .3);
   const isHole = (s) => s.full && holes.some((h) => Math.abs(h.x - s.full.x) < .6 && Math.abs(h.y - s.full.y) < .6 && Math.abs(h.d / 2 - s.full.r) < .6);
   const rad = (s) => [...new Set(s.arcs.map((a) => f(a.r)))].map((r) => 'R' + r).join(', ');

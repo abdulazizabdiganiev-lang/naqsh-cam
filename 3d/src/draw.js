@@ -1,7 +1,7 @@
 // Detal chizmasi: kontur, teshiklar, o'lchamlar, kromka
-import { findCuts } from './cuts.js';
+import { findCuts, snap } from './cuts.js';
 const NS = 'http://www.w3.org/2000/svg', PAL = ['#c2410c', '#1d4ed8', '#0f766e', '#a21caf', '#a16207', '#be123c', '#0369a1', '#4d7c0f'];
-const $ = (i) => document.getElementById(i), f1 = (v) => String(Math.round(v * 10) / 10);
+const $ = (i) => document.getElementById(i), f1 = (v) => String(snap(v));
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 let D = null; // { leaf, list, holesOf, title, st }
 
@@ -124,7 +124,7 @@ function panel(mats) {
   const p = $('dwp'), l = D.leaf, i = D.list.indexOf(l), keep = p.scrollTop; p.textContent = '';
   const btn = (t, fn, o = {}) => { const e = el('button', 'b' + (o.c ? ' ' + o.c : ''), t); if (o.l) e.setAttribute('aria-label', o.l); if (o.p != null) e.setAttribute('aria-pressed', o.p); e.onclick = fn; return e; };
   const go = (n) => { D.leaf = D.list[(i + n + D.list.length) % D.list.length]; prepare(); render(); $('dwp').scrollTop = 0; };
-  const r1 = el('div', 'row'), t = el('div', 'dt'); t.append(el('b', '', (l.a ? l.a + ' · ' : '') + D.title(l)), el('span', 'mut', `${f1(D.W)} × ${f1(D.H)} × ${l.s ? l.s[2] : f1(l.b[5] - l.b[2])} mm · ${i + 1}/${D.list.length}`));
+  const r1 = el('div', 'row'), t = el('div', 'dt'); t.append(el('b', '', (l.a ? l.a + ' · ' : '') + D.title(l)), el('span', 'mut', `${f1(D.W)} × ${f1(D.H)} × ${l.s ? f1(l.s[2]) : f1(l.b[5] - l.b[2])} mm · ${i + 1}/${D.list.length}`));
   r1.append(btn('‹', () => go(-1), { l: 'Oldingi detal' }), t, btn('›', () => go(1), { l: 'Keyingi detal' })); p.append(r1);
   const r2 = el('div', 'row wr'), seg = el('div', 'seg');
   for (const [n, v] of [['Bazadan', false], ['Zanjir', true]]) { const e = el('button', '', n); e.setAttribute('aria-pressed', D.chain === v); e.onclick = () => { D.chain = v; render(); }; seg.append(e); }
