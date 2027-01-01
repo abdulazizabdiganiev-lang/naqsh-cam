@@ -223,6 +223,15 @@ const inside = (n, top) => { for (; n; n = n.up) if (n === top) return true; ret
 const title = (n) => n.n || (n.t === 'g' ? 'Nomsiz blok' : 'Nomsiz detal');
 
 /* ---------- eshik va tortmalar ---------- */
+/** Kargo: petlyasi ham, tortmasi ham yo'q tor va baland fasad oldinga suriladi (120 mm dan tori falsh panel) */
+function cargo(l, s, k, o) {
+  let top = l, named = false;
+  for (let n = l; n && n !== root; n = n.up) { top = n; named = named || /[kc]arg|карг|бутыл|butil/i.test(n.n); }
+  if (top === l || s[o] > 60 || !(named || (s[k] >= 120 && s[k] <= 450 && s.y >= 400 && s.y > s[k] * 1.5))) return;
+  const b = l.box.clone(), t = boxOf(top); // quti fasaddan blok ichiga qarab cho'ziladi
+  if (b.getCenter(new V())[o] > t.getCenter(new V())[o]) b.min[o] = t.min[o]; else b.max[o] = t.max[o];
+  const m = { t: 'x', an: 8, leaves: [l], up: root, c: [], box: b }; l.chain = [m]; anims.push(m);
+}
 /** Eshik turi berilmagan fasadlarda ochilish tomonini petlya kosasidan (Ø35) topamiz */
 function hinges() {
   const cups = holes.filter((h) => h[6] >= 26 && h[6] <= 40 && h[7] < 20).map((h) => new V(h[0], h[1], h[2]).addScaledVector(new V(h[3], h[4], h[5]), h[7] / 2));
@@ -246,7 +255,7 @@ function hinges() {
     if (!l.fac || l.t !== 'p' || l.chain.length) continue;
     const s = l.box.getSize(new V()), k = s.x < s.z ? 'z' : 'x', o = k === 'x' ? 'z' : 'x';
     const i = boxes.findIndex((n) => { const b = boxOf(n), c = b.getCenter(new V()); return c[k] > l.box.min[k] && c[k] < l.box.max[k] && c.y > l.box.min.y && c.y < l.box.max.y && Math.min(Math.abs(b.max[o] - l.box.min[o]), Math.abs(b.min[o] - l.box.max[o])) < 150; });
-    if (i < 0) continue;
+    if (i < 0) { cargo(l, s, k, o); continue; }
     const n = boxes.splice(i, 1)[0], m = { t: 'x', an: 8, leaves: [l, ...n.leaves], up: root, c: [], box: boxOf(n).union(l.box) };
     for (const q of m.leaves) q.chain = [m]; anims.push(m);
   }
