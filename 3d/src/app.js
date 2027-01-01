@@ -32,9 +32,10 @@ async function load() {
 const TONES = [
   [/бел|oq\b|white|крем|ваниль|vanil/i, '#f1efea', 0], [/ч[её]рн|qora|black|антрацит|antra/i, '#3b3d40', 0],
   [/графит|т[её]мно-сер|grafit/i, '#5b6065', 0], [/сер|kulrang|gr[ea]y|бетон|beton/i, '#a9adb0', 0],
-  [/беж|beige|капучино|кашемир|kashemir|мокко/i, '#d3c5b2', 0], [/коричн|brown|jigar/i, '#8a5f40', 1], [/венге|venge|wenge/i, '#54403a', 1],
+  [/беж|beige|капучино|кашемир|kashemir|мокко/i, '#e3d9cd', 0], [/венге|venge|wenge/i, '#54403a', 1],
   [/орех|yong|walnut/i, '#94694a', 1], [/сонома|sonoma|молоч|ясень|shimo/i, '#d4bf9f', 1],
   [/дуб|oak|dub|eman|бук|ольха|вишн|груш|дерев|вотан|крафт/i, '#cfa172', 1],
+  [/коричн|brown|jigar/i, '#8a5f40', 1],
   [/двп|хдф|hdf|dvp|фанер/i, '#c9ae8a', 0], [/стекл|glass|oyna|зеркал/i, '#b9d3d8', 0], [/металл|алюм|хром|metal|alum/i, '#b6bcc2', 0],
 ];
 const SOFT = ['#d9cdb9', '#c5cec6', '#cfc6cc', '#c3ccd6', '#dcc9b6', '#cdd0bd'];
@@ -205,6 +206,17 @@ function hinges() {
     const far = (f) => Math.max(...c.map(f));
     const d = [[far((p) => p[k] - b.min[k]), 'lo'], [far((p) => b.max[k] - p[k]), 'hi'], [far((p) => p.y - b.min.y), 4], [far((p) => b.max.y - p.y), 5]].sort((x, y) => x[0] - y[0])[0][1];
     m.edge = d; l.chain = [m]; anims.push(m);
+  }
+  // Petlyasiz fasad orqasida tortma bo'lsa, ikkalasi birga suriladi
+  const BX = /tandem|box|ящик|yashik|tortma/i, boxes = [];
+  (function f(n) { const k = n.c.filter((c) => c.t === 'g'); let deep = false; for (const c of k) deep = f(c) || deep; if (!deep && BX.test(n.n) && !n.hw) { boxes.push(n); return true; } return deep; })(root);
+  for (const l of leaves) {
+    if (!l.fac || l.t !== 'p' || l.chain.length) continue;
+    const s = l.box.getSize(new V()), k = s.x < s.z ? 'z' : 'x', o = k === 'x' ? 'z' : 'x';
+    const i = boxes.findIndex((n) => { const b = boxOf(n), c = b.getCenter(new V()); return c[k] > l.box.min[k] && c[k] < l.box.max[k] && c.y > l.box.min.y && c.y < l.box.max.y && Math.min(Math.abs(b.max[o] - l.box.min[o]), Math.abs(b.min[o] - l.box.max[o])) < 150; });
+    if (i < 0) continue;
+    const n = boxes.splice(i, 1)[0], m = { t: 'x', an: 8, leaves: [l, ...n.leaves], up: root, c: [], box: boxOf(n).union(l.box) };
+    for (const q of m.leaves) q.chain = [m]; anims.push(m);
   }
 }
 function prepAnim(n) {
