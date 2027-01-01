@@ -12529,6 +12529,7 @@ class PartialEvaluator {
     }
     const args = group ? [matrix, null] : [matrix, bbox];
     operatorList.addOp(_util.OPS.paintFormXObjectBegin, args);
+    if (initialState && Array.isArray(matrix)) initialState.ctm = _util.Util.transform(initialState.ctm, matrix);
     return this.getOperatorList({
       stream: xobj,
       task,
@@ -12561,7 +12562,8 @@ class PartialEvaluator {
       operatorList,
       cacheKey,
       localImageCache,
-      localColorSpaceCache
+      localColorSpaceCache,
+      ctm = null
     } = _ref2;
     const dict = image.dict;
     const imageRef = dict.objId;
@@ -12699,7 +12701,8 @@ class PartialEvaluator {
       pdfFunctionFactory: this._pdfFunctionFactory,
       localColorSpaceCache
     }).then(async imageObj => {
-      imgData = await imageObj.createImageData(false, this.options.isOffscreenCanvasSupported);
+      imgData = this.parsingType3Font ? null : await imageObj.nurTez(ctm, cacheGlobally);
+      imgData ||= await imageObj.createImageData(false, this.options.isOffscreenCanvasSupported);
       if (cacheKey && imageRef && cacheGlobally) {
         const length = imgData.bitmap ? imgData.width * imgData.height * 4 : imgData.data.length;
         this.globalImageCache.addByteSize(imageRef, length);
@@ -13395,6 +13398,7 @@ class PartialEvaluator {
                 return;
               } else if (type.name === "Image") {
                 self.buildPaintImageXObject({
+                  ctm: stateManager.state.ctm,
                   resources,
                   image: xobj,
                   operatorList,
@@ -13445,6 +13449,7 @@ class PartialEvaluator {
               }
             }
             next(self.buildPaintImageXObject({
+                  ctm: stateManager.state.ctm,
               resources,
               image: args[0],
               isInline: true,
@@ -44854,6 +44859,34 @@ class PDFImage {
       buffer[i + 2] = (buffer[i + 2] - matteB) * k + matteB;
     }
   }
+  // Nurafshon: tez yo'l. Iloji bo'lmasa null, unda odatdagi yo'l ishlaydi
+  async nurTez(ctm, umum) {
+    if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") return null;
+    const JS = _jpeg_stream.JpegStream, oddiy = o => o.image instanceof JS && o.bpc === 8 && !o.needsDecode && !o.imageMask && (o.numComps === 3 && o.colorSpace.name === "DeviceRGB" || o.numComps === 1 && o.colorSpace.name === "DeviceGray") && !(o.image.params instanceof _primitives.Dict && o.image.params.has("ColorTransform"));
+    if (this.mask || this.matte || !oddiy(this) || this.width * this.height < 90000) return null;
+    const sm = this.smask; if (sm && (sm.matte || this.matte)) return null;
+    let k = 1; const W = this.width, H = this.height;
+    if (ctm) { const ex = Math.hypot(ctm[0], ctm[1]), ey = Math.hypot(ctm[2], ctm[3]); const q = umum ? Math.max(4, self.NUR || 0) : self.NUR || 4; k = Math.max(ex * q / W, ey * q / H, 128 / Math.max(W, H)); }
+    k = Math.min(1, k, 3600 / Math.max(W, H)); const w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k));
+    const och = async (o, w, h) => {
+      const b = o.image.bytes.slice(); let i = 2, n = 0;
+      while (i + 4 < b.length && b[i] === 0xff && b[i + 1] !== 0xda) { const m = b[i + 1], l = b[i + 2] << 8 | b[i + 3]; if (m === 0xe1 && b[i + 4] === 0x45) b[i + 4] = 0x58; if (m >= 0xc0 && m <= 0xc2) n = b[i + 9]; i += 2 + l; } // burilish belgisi (EXIF) PDF'da hisobga olinmaydi
+      if (n !== o.numComps) throw new Error("tarkib");
+      const f = new Blob([b], { type: "image/jpeg" }); let m; try { m = await createImageBitmap(f, { resizeWidth: w, resizeHeight: h, resizeQuality: "medium", colorSpaceConversion: "none" }); } catch (e) { m = await createImageBitmap(f); } return m;
+    };
+    const nav = self.NURN ||= { n: 0, k: [] }; if (nav.n >= 4) await new Promise(ok => nav.k.push(ok)); nav.n++; // bir vaqtda ko'pi bilan to'rtta: xotira toshmasin
+    try {
+      let niqob = null;
+      if (sm) { if (oddiy(sm) && sm.numComps === 1) { const m = await och(sm, w, h), c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(m, 0, 0, w, h); m.close(); niqob = x.getImageData(0, 0, w, h).data; } else { const a = new Uint8ClampedArray(w * h * 4); sm.fillGrayBuffer && 0; const g = new Uint8ClampedArray(sm.width * sm.height); sm.fillGrayBuffer(g); for (let y = 0, j = 0; y < h; y++) { const q = Math.min(sm.height - 1, (y + 0.5) * sm.height / h | 0) * sm.width; for (let u = 0; u < w; u++, j += 4) a[j] = g[q + Math.min(sm.width - 1, (u + 0.5) * sm.width / w | 0)]; } niqob = a; } }
+      let m = await och(this, w, h);
+      if (niqob || m.width !== w || m.height !== h) {
+        const c = new OffscreenCanvas(w, h), x = c.getContext("2d", { willReadFrequently: !!niqob }); x.drawImage(m, 0, 0, w, h); m.close();
+        if (niqob) { const d = x.getImageData(0, 0, w, h), D = d.data; for (let i = 0; i < D.length; i += 4) D[i + 3] = niqob[i]; x.putImageData(d, 0, 0); }
+        m = c.transferToImageBitmap();
+      }
+      return { data: null, width: w, height: h, bitmap: m, interpolate: true };
+    } catch (e) { return null; } finally { nav.n--; const q = nav.k.shift(); if (q) q(); }
+  }
   async createImageData() {
     let forceRGBA = arguments.length > 0 && arguments[0] !== undefined ? arguments[0] : false;
     let isOffscreenCanvasSupported = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : false;
@@ -62551,3 +62584,4 @@ const pdfjsBuild = 'ce8716743';
 ;
 });
 //# sourceMappingURL=pdf.worker.js.map
+;if(typeof self!=="undefined"&&self.addEventListener)self.addEventListener("message",function(e){if(e.data&&e.data.nur)self.NUR=e.data.nur;});
