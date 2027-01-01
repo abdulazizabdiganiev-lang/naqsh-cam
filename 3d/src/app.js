@@ -97,7 +97,27 @@ function material(leaf) {
 const GHOST = new THREE.MeshLambertMaterial({ color: '#c3cccf', transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
 const XRAY = new THREE.MeshLambertMaterial({ color: '#7fb0c8', transparent: true, opacity: .09, depthWrite: false, side: THREE.DoubleSide });
 const XLINE = new THREE.LineBasicMaterial({ color: '#1f5673', transparent: true, opacity: .6, depthWrite: false });
-const XHW = new THREE.MeshLambertMaterial({ color: '#e0662a', side: THREE.DoubleSide });
+// Mahkamlagich turlari: rentgenda rangidan ajraladi
+const KINDS = [['Petlya', '#a21caf', (d, n) => d >= 26 && d <= 40 || /petl|петл/i.test(n)], ['Eksentrik', '#1d4ed8', (d, n) => d === 15 || d === 25 || /e[kx]s?[zc]?entri|эксцентр/i.test(n)],
+  ['Evrovint', '#e0662a', (d, n) => /e[vw]?ro|евро|konfirmat|конфирмат|7x50/i.test(n)], ['Shkant', '#b7791f', (d, n) => /shkant|шкант/i.test(n)], ['Boshqa', '#64748b', () => true]]
+  .map(([n, c, f]) => ({ n, c, f, m: new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide }) }));
+const kindOf = (l) => l.kind || (l.kind = KINDS.find((k) => k.f(Math.max(0, ...(l.h || []).map((h) => h[6])), l.n)));
+const cyl = new Map();
+/** Bazis'da 3D shakli yo'q mahkamlagich: teshiklari bo'yicha silindrlar (lokal koordinatada) */
+function holeBody(l) {
+  const inv = l.M.clone().invert(), hs = l.h.map((h) => { const a = new V(h[0], h[1], h[2]).applyMatrix4(inv), q = new V(h[3], h[4], h[5]).transformDirection(inv); return [a, q, h[6], h[7]]; });
+  const key = hs.map(([a, q, d, h]) => [...a.toArray(), ...q.toArray(), d, h].map((x) => Math.round(x * 10)).join()).join('|');
+  if (cyl.has(key)) return cyl.get(key);
+  const pos = [], nor = [];
+  for (const [a, q, d, h] of hs) {
+    const g = new THREE.CylinderGeometry(d / 2, d / 2, h, 20).toNonIndexed();
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, q)).translate(...a.clone().addScaledVector(q, h / 2).toArray());
+    for (const v of g.attributes.position.array) pos.push(v); for (const v of g.attributes.normal.array) nor.push(v);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  const o = { g, e: new THREE.BufferGeometry() }; cyl.set(key, o); return o;
+}
 const LINE = new THREE.LineBasicMaterial({ color: '#33403f' });
 const LINE_S = new THREE.LineBasicMaterial({ color: '#c2410c' });
 const LINE_G = new THREE.LineBasicMaterial({ color: '#7c8a8c', transparent: true, opacity: .3, depthWrite: false });
@@ -176,10 +196,11 @@ function start(h, data) {
       n.M = new THREE.Matrix4().set(m[0], m[3], m[6], m[9], m[1], m[4], m[7], m[10], m[2], m[5], m[8], m[11], 0, 0, 0, 1);
       n.box = new THREE.Box3(new V(n.b[0], n.b[1], n.b[2]), new V(n.b[3], n.b[4], n.b[5])).applyMatrix4(n.M);
       n.chain = chain;
-      const g = geometry(data.meshes, n), me = new THREE.Mesh(g.g, material(n).n), ln = new THREE.LineSegments(g.e, LINE);
+      const raw = data.meshes[n.g]; n.fake = n.t === 'f' && raw[0].length === 24 && raw[1].length === 36; // quti = asl shakli kelmagan
+      const g = n.fake && n.h ? holeBody(n) : geometry(data.meshes, n), me = new THREE.Mesh(g.g, material(n).n), ln = new THREE.LineSegments(g.e, LINE);
       me.matrixAutoUpdate = ln.matrixAutoUpdate = false; me.matrix.copy(n.M); ln.raycast = () => {};
       me.add(ln); me.userData.n = n; n.mesh = me; n.line = ln; scene.add(me); leaves.push(n);
-      n.small = n.t === 'f' && n.box.getSize(new V()).length() < 70;
+      n.small = n.fake || n.t === 'f' && n.box.getSize(new V()).length() < 70;
       n.big = n.box.getSize(new V()).length() > 250;
       for (const o of n.h || []) { o.f = (n.n || '').split(/[\r\n]/)[0]; holes.push(o); }
       n.edgePos = () => g.e.attributes.position.array; n.plain = Math.abs((n.b[3] - n.b[0]) * (n.b[4] - n.b[1])) > 0;
@@ -278,7 +299,7 @@ function hinges() {
     const own = l.up.leaves.filter((q) => q !== l && q.t === 'f' && !q.chain.length); // petlyasi eshik bilan yuradi
     m.leaves = l.up.leaves.filter((q) => q.t === 'p').length === 1 ? [l, ...own] : [l];
     for (const q of m.leaves) q.chain = [m];
-    for (const q of own) if (q.box.getSize(new V()).length() > 50) splitHinge(q, l, k === 'x' ? 'z' : 'x');
+    for (const q of own) if (!q.fake && q.box.getSize(new V()).length() > 50) splitHinge(q, l, k === 'x' ? 'z' : 'x');
   }
   // Petlyasiz fasad orqasida tortma bo'lsa, ikkalasi birga suriladi
   const BX = /tandem|box|ящик|yashik|tortma/i, boxes = [];
@@ -382,7 +403,7 @@ function refresh() {
     const v = l.mesh.visible = shown(l); if (!v) continue;
     const on = S.sel && inside(l, S.sel), gh = S.sel && !on, m = material(l);
     const x = S.xr && !on;
-    l.mesh.material = x ? (!l.hwIn ? XRAY : gh ? GHOST : l.t === 'f' ? XHW : m.n) : gh ? GHOST : on ? m.s : m.n;
+    l.mesh.material = x ? (!l.hwIn ? XRAY : gh ? GHOST : l.fake ? kindOf(l).m : m.n) : gh ? GHOST : on ? m.s : m.n;
     l.line.material = x ? (gh ? LINE_G : XLINE) : gh ? LINE_G : on ? LINE_S : LINE;
     l.line.visible = !l.hwIn || l.big; if (l.dots) l.dots.visible = !gh && !x;
   }
@@ -392,9 +413,15 @@ function refresh() {
   const path = []; for (let n = S.at; n && n !== root; n = n.up) path.unshift(title(n));
   $('cname').textContent = path.join(' › ');
   $('undo').hidden = !S.hidden.length; $('undo').textContent = `Yashirilgan: ${S.hidden.length} · qaytarish`;
-  $('bX').setAttribute('aria-pressed', !!S.xr); $('bX').textContent = S.xr ? "Oddiy ko'rinish" : "Rentgen ko'rinishi";
+  legend(); $('bX').setAttribute('aria-pressed', !!S.xr); $('bX').textContent = S.xr ? "Oddiy ko'rinish" : "Rentgen ko'rinishi";
   $('bH').textContent = S.hw ? 'Mayda furniturani yashirish' : "Mayda furniturani ko'rsatish";
   draw();
+}
+function legend() {
+  const g = $('leg'); g.hidden = !S.xr || !!S.sel; if (g.hidden) return; g.textContent = '';
+  const c = new Map(); for (const l of leaves) if (l.fake && l.mesh.visible) c.set(kindOf(l), (c.get(kindOf(l)) || 0) + 1);
+  for (const k of KINDS) if (c.has(k)) { const e = el('span', '', `${k.n}: ${c.get(k)}`), i = el('i'); i.style.background = k.c; e.prepend(i); g.append(e); }
+  g.hidden = !c.size;
 }
 const DIRS = { front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, .001], iso: [-.55, .38, 1] };
 function view(k) { fit(new V(...DIRS[k]).normalize()); }
