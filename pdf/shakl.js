@@ -15,7 +15,7 @@ var SH = (function () {
   var ASC = 0.93, LH = 1.25;
   function satr(a) { return String(a.s).split('\n'); }
   function olch(a) { // qutisimon belgining eni va bo'yi
-    if (a.t === 'img') return [a.w, a.h]; if (a.t === 'stamp') return [en(a.s, a.fs, 1) + a.fs * 1.4, a.fs * 2]; var L = satr(a), w = Math.max.apply(null, L.map(function (s) { return en(s, a.fs, a.b, a.fn); })), h = L.length * a.fs * LH; if (a.bg) { w = Math.max(w, a.cw); h = Math.max(h, a.ch); } return [Math.max(w, 4), h]; }
+    if (a.t === 'img') return [a.w, a.h]; if (a.t === 'izoh') return [20, 20]; if (a.t === 'stamp') return [en(a.s, a.fs, 1) + a.fs * 1.4, a.fs * 2]; var L = satr(a), w = Math.max.apply(null, L.map(function (s) { return en(s, a.fs, a.b, a.fn); })), h = L.length * a.fs * LH; if (a.bg && a.bg !== 'yoq') { w = Math.max(w, a.cw); h = Math.max(h, a.ch); } return [Math.max(w, 4), h]; }
   function uzun(a, N) { return Math.hypot(a.x2 - a.x1, a.y2 - a.y1) * 25.4 / 72 * N; }
   function bolak(a, N) {
     var o = [], c = a.c, w = a.w, op = a.o == null ? 1 : a.o, m, z, X, Y, W, H;
@@ -29,17 +29,19 @@ var SH = (function () {
       return o; }
     X = Math.min(a.x1, a.x2); Y = Math.min(a.y1, a.y2); W = Math.abs(a.x2 - a.x1); H = Math.abs(a.y2 - a.y1); var I = [1, 0, 0, 1, 0, 0];
     if (a.t === 'rect') return [{ t: 'yol', d: qut(I, X, Y, W, H), s: c, w: w, f: a.f ? c : '', fo: 0.22, o: op }];
+    if (a.t === 'yuza') { var ko = 25.4 / 72 * (N || 1), yz = W * ko * H * ko / 1e6, yo = function (v) { return String(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10); }, S2 = [yo(W * ko) + ' × ' + yo(H * ko), (yz >= 0.01 ? Math.round(yz * 1000) / 1000 + ' m²' : Math.round(yz * 1e6) / 100 + ' sm²').replace('.', ',')]; o.push({ t: 'yol', d: qut(I, X, Y, W, H), s: c, w: w, f: c, fo: 0.12, o: op }); m = mt({ x: X + W / 2, y: Y + H / 2, q: a.q ? -a.q : 0 }); S2.forEach(function (s, i) { o.push({ t: 'mat', m: sil(m, -en(s, a.fs, 0) / 2, (i ? 1.05 : -0.2) * a.fs), s: s, fs: a.fs, c: c, o: op }); }); return o; }
     if (a.t === 'hide') return [{ t: 'yol', d: qut(I, X, Y, W, H), f: '#000000', o: 1 }];
     if (a.t === 'oval') { var rx = W / 2, ry = H / 2, x0 = X + rx, y0 = Y + ry; return [{ t: 'yol', d: [['M', x0 + rx, y0], ['C', x0 + rx, y0 + ry * K, x0 + rx * K, y0 + ry, x0, y0 + ry], ['C', x0 - rx * K, y0 + ry, x0 - rx, y0 + ry * K, x0 - rx, y0], ['C', x0 - rx, y0 - ry * K, x0 - rx * K, y0 - ry, x0, y0 - ry], ['C', x0 + rx * K, y0 - ry, x0 + rx, y0 - ry * K, x0 + rx, y0], ['Z']], s: c, w: w, f: a.f ? c : '', fo: 0.22, o: op }]; }
     m = mt(a); z = olch(a);
-    if (a.t === 'img') return [{ t: 'ras', m: m, w: a.w, h: a.h, i: a.i, o: op }];
+    if (a.t === 'img') return [{ t: 'ras', m: m, w: a.w, h: a.h, i: a.i, o: op, tar: a.tar }];
+    if (a.t === 'izoh') return [{ t: 'yol', d: [['M'].concat(ap(m, 1, 1)), ['L'].concat(ap(m, 19, 1)), ['L'].concat(ap(m, 19, 14)), ['L'].concat(ap(m, 10, 14)), ['L'].concat(ap(m, 5, 19)), ['L'].concat(ap(m, 5, 14)), ['L'].concat(ap(m, 1, 14)), ['Z']], s: '#8a6a00', w: 1, f: '#ffd84d', o: 1 }].concat([5, 8, 11].map(function (y) { return { t: 'yol', d: [['M'].concat(ap(m, 4, y)), ['L'].concat(ap(m, 16, y))], s: '#8a6a00', w: 0.9, o: 1 }; }));
     if (a.t === 'stamp') { var f = a.fs; return [{ t: 'yol', d: qut(m, 0, 0, z[0], z[1], f * 0.35), s: c, w: f * 0.13, f: '#ffffff', fo: 0.6, o: 1 }, { t: 'yol', d: qut(m, f * 0.2, f * 0.2, z[0] - f * 0.4, z[1] - f * 0.4, f * 0.2), s: c, w: f * 0.045, o: 1 }, { t: 'mat', m: sil(m, f * 0.7, f * 1.36), s: a.s, fs: f, c: c, b: 1, o: 1 }]; }
-    if (a.bg) o.push({ t: 'yol', d: qut(m, 0, 0, a.cw, a.ch), f: a.bg, o: 1 });
+    if (a.bg && a.bg !== 'yoq') o.push({ t: 'yol', d: qut(m, 0, 0, a.cw, a.ch), f: a.bg, o: 1 });
     satr(a).forEach(function (s, i) { if (s) o.push({ t: 'mat', m: sil(m, 0, (a.by || a.fs * ASC) + i * a.fs * LH), s: s, fs: a.fs, c: c, b: a.b, fn: a.fn, o: op }); }); return o;
   }
   function kes(p, a, b) { var d = [b[0] - a[0], b[1] - a[1]], l = d[0] * d[0] + d[1] * d[1], t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l)) : 0; return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t); }
   function ich(a, p) { var q = (a.q || 0) * Math.PI / 180, x = p[0] - a.x, y = p[1] - a.y; return [x * Math.cos(q) + y * Math.sin(q), -x * Math.sin(q) + y * Math.cos(q)]; }
-  function QU(a) { return /^(text|img|stamp)$/.test(a.t); }
+  function QU(a) { return /^(text|img|stamp|izoh)$/.test(a.t); }
   function tegdi(a, p, e) {
     if (a.p) { e += a.w / 2; if (a.p.length === 1) return Math.hypot(p[0] - a.p[0][0], p[1] - a.p[0][1]) < e; for (var i = 1; i < a.p.length; i++) if (kes(p, a.p[i - 1], a.p[i]) < e) return true; return false; }
     if (QU(a)) { var z = olch(a), l = ich(a, p); return l[0] > -e / 2 && l[1] > -e / 2 && l[0] < z[0] + e / 2 && l[1] < z[1] + e / 2; }
@@ -47,7 +49,7 @@ var SH = (function () {
     return p[0] > Math.min(a.x1, a.x2) - e && p[0] < Math.max(a.x1, a.x2) + e && p[1] > Math.min(a.y1, a.y2) - e && p[1] < Math.max(a.y1, a.y2) + e; }
   function sur(a, dx, dy) { if (a.p) a.p = a.p.map(function (q) { return [q[0] + dx, q[1] + dy]; }); else if (QU(a)) { a.x += dx; a.y += dy; } else { a.x1 += dx; a.x2 += dx; a.y1 += dy; a.y2 += dy; } }
   function tut(a) { // ushlagichlar: [nomi, x, y]
-    if (a.p) return []; if (QU(a)) { var z = olch(a), m = mt(a); return [['br'].concat(ap(m, z[0], z[1]))]; } if (/^(line|arrow|dim)$/.test(a.t)) return [['1', a.x1, a.y1], ['2', a.x2, a.y2]]; return [['11', a.x1, a.y1], ['21', a.x2, a.y1], ['12', a.x1, a.y2], ['22', a.x2, a.y2]]; }
+    if (a.p || a.t === 'izoh') return []; if (QU(a)) { var z = olch(a), m = mt(a); return [['br'].concat(ap(m, z[0], z[1]))]; } if (/^(line|arrow|dim)$/.test(a.t)) return [['1', a.x1, a.y1], ['2', a.x2, a.y2]]; return [['11', a.x1, a.y1], ['21', a.x2, a.y1], ['12', a.x1, a.y2], ['22', a.x2, a.y2]]; }
   function ramka(a) { if (a.p) { var x = a.p.map(function (q) { return q[0]; }), y = a.p.map(function (q) { return q[1]; }), k = a.w / 2 + 2, X = Math.min.apply(null, x) - k, Y = Math.min.apply(null, y) - k; return qut([1, 0, 0, 1, 0, 0], X, Y, Math.max.apply(null, x) + k - X, Math.max.apply(null, y) + k - Y); } if (QU(a)) { var z = olch(a); return qut(mt(a), 0, 0, z[0], z[1]); } if (/^(line|arrow|dim)$/.test(a.t)) return null; return qut([1, 0, 0, 1, 0, 0], Math.min(a.x1, a.x2), Math.min(a.y1, a.y2), Math.abs(a.x2 - a.x1), Math.abs(a.y2 - a.y1)); }
   return { en: en, olch: olch, bolak: bolak, tegdi: tegdi, sur: sur, tut: tut, ramka: ramka, ich: ich, QU: QU, uzun: uzun, ASC: ASC, LH: LH, d: function (D) { return D.map(function (c) { return c[0] + c.slice(1).map(function (v) { return Math.round(v * 100) / 100; }).join(' '); }).join(''); } };
 })();

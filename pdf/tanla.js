@@ -1,0 +1,30 @@
+// Sahifaning o'z tarkibini tanlash: topish, belgilash va ajratib olish. Ekran holatiga tegmaydi, faqat hisoblaydi
+var TAN = (function () {
+  function qutiV(B, vt) { var X = [], Y = []; [[0, 1], [2, 1], [2, 3], [0, 3]].forEach(function (q) { var n = TAR.nq(vt, B[q[0]], B[q[1]]); X.push(n[0]); Y.push(n[1]); }); return [Math.min.apply(null, X), Math.min.apply(null, Y), Math.max.apply(null, X), Math.max.apply(null, Y)]; }
+  function bir(a, b) { return a ? [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])] : b.slice(); }
+  function kesad(a, b, e) { return a[0] <= b[2] + e && b[0] <= a[2] + e && a[1] <= b[3] + e && b[1] <= a[3] + e; }
+  function yuza(b) { return Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]); }
+  async function tah(M, p) { // tahlil natijasi yoki null (himoyalangan, bo'sh sahifa)
+    if (!p.s) return null; var m = M[p.s], lib = await YOZ.lib(m); if (!lib) return null; m.th = m.th || {}; if (m.th[p.i]) return m.th[p.i];
+    var T = TAR.tahlil(lib.context, lib.getPage(p.i)), yo = TAR.yashirin(lib); T.O.forEach(function (o) { o.V = qutiV(o.B, p.vt); o.kor = o.kor && !(o.oc && yo(o.oc)); if (o.G) o.G.forEach(function (z) { if (z.h) { z.v = TAR.nq(p.vt, z.o[0], z.o[1]); z.r = z.w * 0.5; } }); }); var k = Object.keys(m.th); if (k.length > 5) delete m.th[k[0]]; return m.th[p.i] = T; }
+  function yop(p) { var H = p.a.filter(function (a) { return a.t === 'hide'; }).map(function (a) { return [Math.min(a.x1, a.x2), Math.min(a.y1, a.y2), Math.max(a.x1, a.x2), Math.max(a.y1, a.y2)]; }); return function (b) { return H.some(function (h) { return kesad(h, b, 0); }); }; }
+  function bor(T, p, tur) { // hali o'chirilmagan, ko'rinadigan, «Yashirish» ostida bo'lmagan obyektlar
+    var d = {}, Y = yop(p); (p.e && p.e.d || []).forEach(function (i) { d[i] = 1; }); return function (i) { var o = T.O[i]; return o.kor && !d[i] && (!tur || tur === 'h' || (tur === 'i' ? o.t === 'i' || o.t === 'f' : o.t === tur)) && !Y(o.V); }; }
+  function harf(T, p, i) { var g = {}; (p.e && p.e.g && p.e.g[i] || []).forEach(function (k) { g[k] = 1; }); var r = []; T.O[i].G.forEach(function (z, k) { if (z.h && !g[k]) r.push(k); }); return r; }
+  // tanlov: {O: {shakl va suratlar}, G: {matn: [harflar]}}
+  function yangi() { return { O: {}, G: {} }; }
+  function soni(s) { return Object.keys(s.O).length + Object.keys(s.G).length; }
+  function quti(T, s) { var b = null, q = []; Object.keys(s.O).forEach(function (i) { b = bir(b, T.O[i].V); q.push(T.O[i].V); }); Object.keys(s.G).forEach(function (i) { var o = T.O[i], L = s.G[i], hm = o.G.filter(function (z) { return z.h; }).length === L.length, v; if (hm) v = o.V; else { var bo = Math.min(o.V[2] - o.V[0], o.V[3] - o.V[1]) / 2; L.forEach(function (k) { var c = o.G[k].v; v = bir(v, [c[0] - bo, c[1] - bo, c[0] + bo, c[1] + bo]); }); v = [Math.max(v[0], o.V[0]), Math.max(v[1], o.V[1]), Math.min(v[2], o.V[2]), Math.min(v[3], o.V[3])]; } b = bir(b, v); q.push(v); }); return { b: b, q: q }; }
+  function qator(T, p, l) { // pdf.js topgan qatorga to'g'ri keladigan harflar
+    var s = yangi(), B = bor(T, p), e = l.fs * 0.15; T.O.forEach(function (o, i) { if (o.t !== 't' || !B(i)) return; var L = harf(T, p, i).filter(function (k) { var d = SH.ich(l, o.G[k].v); return d[0] > -e && d[0] < l.w + e && Math.abs(d[1] + l.fs * 0.3) < l.fs * 0.42; }); if (L.length) s.G[i] = L; }); return s; }
+  function soha(T, p, r, tur) { // r ichida to'liq turganlar
+    var s = yangi(), B = bor(T, p, tur), e = 1.5; T.O.forEach(function (o, i) { if (!B(i)) return; var v = o.V; if (o.t === 't') { var L = harf(T, p, i).filter(function (k) { var c = o.G[k].v; return c[0] > r[0] && c[0] < r[2] && c[1] > r[1] && c[1] < r[3]; }); if (L.length) s.G[i] = L; } else if (v[0] > r[0] - e && v[1] > r[1] - e && v[2] < r[2] + e && v[3] < r[3] + e) s.O[i] = 1; }); return s; }
+  function nuqta(T, p, n, e, tur) { // barmoq ostidagi eng kichik obyekt
+    var B = bor(T, p, tur), y0 = p.w * p.h, j = -1, m = 1e99, s = yangi(); T.O.forEach(function (o, i) { var v = o.V, y; if (o.t === 't' || n[0] < v[0] - e || n[0] > v[2] + e || n[1] < v[1] - e || n[1] > v[3] + e || !B(i)) return; y = yuza([v[0], v[1], Math.max(v[2], v[0] + e), Math.max(v[3], v[1] + e)]); if (y > y0 * 0.85 && !(o.t === 'i' && tur === 'i')) return; if (y <= m) { m = y; j = i; } }); if (j >= 0) s.O[j] = 1; return s; }
+  function butun(T, p, s) { // bir-biriga tegib turgan hamma bo'laklar
+    var B = bor(T, p), y0 = p.w * p.h * 0.5, L = [], Q = quti(T, s).q.slice(), r = yangi(), k; T.O.forEach(function (o, i) { if (!s.O[i] && B(i) && yuza(o.V) < y0) L.push(i); }); while (Q.length && L.length) { var q = Q.pop(), K = []; for (k = 0; k < L.length; k++) { var v = T.O[L[k]].V; if (kesad(q, v, 0.8)) { r.O[L[k]] = 1; Q.push(v); } else K.push(L[k]); } L = K; } Object.keys(s.O).forEach(function (i) { r.O[i] = 1; }); Object.keys(r.O).forEach(function (i) { if (T.O[i].t === 't') { delete r.O[i]; var h = harf(T, p, +i); if (h.length) r.G[i] = h; } }); Object.keys(s.G).forEach(function (i) { if (!r.G[i]) r.G[i] = s.G[i]; }); return r; }
+  function ochir(T, p, s) { // tanlov olib tashlangandagi yangi tahrir
+    var e = JSON.parse(JSON.stringify(p.e || {})), d = {}; (e.d || []).forEach(function (i) { d[i] = 1; }); e.g = e.g || {}; Object.keys(s.O).forEach(function (i) { d[i] = 1; }); Object.keys(s.G).forEach(function (i) { var g = {}; (e.g[i] || []).concat(s.G[i]).forEach(function (k) { g[k] = 1; }); if (T.O[i].G.every(function (z, k) { return !z.h || g[k]; })) { d[i] = 1; delete e.g[i]; } else e.g[i] = Object.keys(g).map(Number); }); e.d = Object.keys(d).map(Number); return e; }
+  function faqat(T, s) { var g = {}; Object.keys(s.G).forEach(function (i) { var b = {}; s.G[i].forEach(function (k) { b[k] = 1; }); var L = []; T.O[i].G.forEach(function (z, k) { if (z.h && !b[k]) L.push(k); }); if (L.length) g[i] = L; }); return { f: Object.keys(s.O).concat(Object.keys(s.G)).map(Number), g: g }; }
+  return { tah: tah, yangi: yangi, soni: soni, quti: quti, qator: qator, soha: soha, nuqta: nuqta, butun: butun, ochir: ochir, faqat: faqat, bir: bir, kesad: kesad };
+})();
