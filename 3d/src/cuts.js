@@ -33,6 +33,14 @@ function circle(a, b, c) {
   const s = (p) => p[0] ** 2 + p[1] ** 2, x = (s(a) * (b[1] - c[1]) + s(b) * (c[1] - a[1]) + s(c) * (a[1] - b[1])) / d, y = (s(a) * (c[0] - b[0]) + s(b) * (a[0] - c[0]) + s(c) * (b[0] - a[0])) / d;
   return { x, y, r: Math.hypot(a[0] - x, a[1] - y) };
 }
+/** Barcha nuqtalar bo'yicha eng mos aylana (0.1 mm yaxlitlash xatosini yo'qotadi) */
+function fit(p) {
+  const n = p.length, mx = p.reduce((s, q) => s + q[0], 0) / n, my = p.reduce((s, q) => s + q[1], 0) / n;
+  let uu = 0, vv = 0, uv = 0, a = 0, b = 0;
+  for (const q of p) { const u = q[0] - mx, v = q[1] - my, w = u * u + v * v; uu += u * u; vv += v * v; uv += u * v; a += u * w / 2; b += v * w / 2; }
+  const d = uu * vv - uv * uv; if (Math.abs(d) < 1e-9) return null;
+  const x = (a * vv - b * uv) / d, y = (b * uu - a * uv) / d; return { x: x + mx, y: y + my, r: Math.sqrt(x * x + y * y + (uu + vv) / n) };
+}
 /** Kontur nuqtalari: burchaklar (key) va yoylar. Butun aylana bo'lsa - full */
 function shape(p, closed = true) {
   const n = p.length, sm = p.map((b, i) => {
@@ -40,7 +48,7 @@ function shape(p, closed = true) {
     const a = p[(i + n - 1) % n], c = p[(i + 1) % n], t = Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))) * 180 / Math.PI;
     return t > .8 && t < 35;
   });
-  if (closed && sm.every(Boolean) && n > 7) { const c = circle(p[0], p[Math.floor(n / 3)], p[Math.floor(n * 2 / 3)]); if (c && p.every((q) => Math.abs(Math.hypot(q[0] - c.x, q[1] - c.y) - c.r) < .5)) return { full: c, key: [[c.x, c.y]], arcs: [] }; }
+  if (closed && sm.every(Boolean) && n > 7) { const c = fit(p); if (c && p.every((q) => Math.abs(Math.hypot(q[0] - c.x, q[1] - c.y) - c.r) < .5)) return { full: c, key: [[c.x, c.y]], arcs: [] }; }
   const key = [], arcs = [], st = closed ? Math.max(0, sm.indexOf(false)) : 0;
   for (let j = 0; j < n; j++) {
     const i = (st + j) % n; if (!sm[i]) { key.push(p[i]); continue; }
