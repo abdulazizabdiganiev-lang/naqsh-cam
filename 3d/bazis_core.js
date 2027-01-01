@@ -4,7 +4,7 @@
     var MAX_BYTES = 19 * 1024 * 1024;
     var meshes = [], meshIndex = {}, hardwareCache = {};
     var stat = { parts: 0, blocks: 0, hidden: 0 };
-    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = {};
+    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 5 };
 
     function attempt(fn, def) {
         try { var v = fn(); return (v === undefined || v === null) ? def : v; } catch (e) { return def; }
@@ -163,6 +163,15 @@
             if (hardwareCache[ck] === undefined) hardwareCache[ck] = attempt(function () { return readMesh(obj, MAX_HARDWARE_TRI); }, null);
             mesh = hardwareCache[ck];
         }
+        if (mesh === null && hw) (function () { // nega asl shakli kelmaganini bilish uchun
+            dbg.box = dbg.box || {};
+            if (dbg.box[name]) return;
+            var d = dbg.box[name] = [];
+            try { d.push('lists=' + obj.TriListsCount); } catch (e) { d.push('listsErr=' + e.message); }
+            try { d.push('tri=' + obj.TriCount()); } catch (e) { d.push('triErr=' + e.message); }
+            try { var m = readMesh(obj, 0); d.push('read=' + (m ? 'ok' : m)); } catch (e) { d.push('readErr=' + e.message); }
+            try { d.push('ctor=' + Object.prototype.toString.call(obj)); var ks = []; for (var w in obj) ks.push(w); d.push(ks.join(' ').slice(0, 1500)); } catch (e) { d.push('keysErr=' + e.message); }
+        })();
         if (mesh === null) mesh = { g: boxMesh(mn, mx), gm: [attempt(function () { return readMaterial(obj.Material); }, -1)] };
         var o = {
             t: hw ? 'f' : (panel ? 'p' : 'b'),
