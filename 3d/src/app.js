@@ -620,4 +620,14 @@ $('bList').onclick = () => {
     l.append(r);
   }
 };
+/* Yangi versiya chiqqan bo'lsa, xotiradagi eski sahifa o'rniga o'zi yangisini ochadi */
+const VER = window.N3D_VER;
+async function renew() {
+  try {
+    const r = await fetch('ver.txt?' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; const v = (await r.text()).trim();
+    if (!VER || !/^\d+$/.test(v) || +v <= +VER || asmOpen() || drawingOpen() || S.ms || sessionStorage.getItem('n3dv') === v) return;
+    sessionStorage.setItem('n3dv', v); await fetch(location.pathname, { cache: 'reload' }); location.reload();
+  } catch { /* internet yo'q: borini ko'rsataveramiz */ }
+}
+renew(); document.addEventListener('visibilitychange', () => { if (!document.hidden) renew(); });
 load().catch((e) => { console.error(e); fail("Modelni ochib bo'lmadi. Bazis'dan qayta yuboring."); });
