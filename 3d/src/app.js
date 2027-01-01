@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { openDrawing, closeDrawing, drawingOpen, initDrawing } from './draw.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const DATA = 'https://oykcqchchsrhtcnjobnv.supabase.co/storage/v1/object/public/n3d/';
@@ -180,7 +181,8 @@ function start(h, data) {
       me.add(ln); me.userData.n = n; n.mesh = me; n.line = ln; scene.add(me); leaves.push(n);
       n.small = n.t === 'f' && n.box.getSize(new V()).length() < 70;
       n.big = n.box.getSize(new V()).length() > 250;
-      for (const o of n.h || []) holes.push(o);
+      for (const o of n.h || []) { o.f = (n.n || '').split(/[\r\n]/)[0]; holes.push(o); }
+      n.edgePos = () => g.e.attributes.position.array; n.plain = Math.abs((n.b[3] - n.b[0]) * (n.b[4] - n.b[1])) > 0;
     }
   })(root, null, false, false, []);
   hinges();
@@ -381,7 +383,12 @@ function enter(n, push = true) {
   S.at = n; S.sel = null; if (push) history.pushState({ n3d: 1 }, ''); refresh(); fit();
 }
 function up() { if (S.at === root) return; const n = S.at; S.at = n.up; S.sel = n; S.block = true; refresh(); fit(); }
-addEventListener('popstate', up);
+addEventListener('popstate', () => drawingOpen() ? closeDrawing() : up());
+function draw2d(n) {
+  const list = S.at.leaves.filter((l) => l.t === 'p' && !l.hwIn);
+  history.pushState({ n3d: 2 }, ''); openDrawing(n, list, panelHoles, title, (l) => { S.sel = l; S.block = false; S.hidden = S.hidden.filter((h) => !inside(l, h)); if (l.fac) S.fac = false; refresh(); });
+}
+initDrawing(); $('dwx').onclick = () => history.back();
 addEventListener('hashchange', () => location.reload());
 
 function pick(n) {
@@ -413,7 +420,7 @@ function panelHoles(l) {
     const d = new V(h[3], h[4], h[5]), a = new V(h[0], h[1], h[2]).applyMatrix4(inv), q = d.clone().transformDirection(inv);
     const c = a.clone().addScaledVector(q, h[7] / 2);
     const ok = [c, a.clone().addScaledVector(q, 1), a.clone().addScaledVector(q, h[7] - 1)].some((p) => p.x > b[0] && p.x < b[3] && p.y > b[1] && p.y < b[4] && p.z > b[2] && p.z < b[5]);
-    if (ok) out.push({ d: h[6], h: h[7], a, q });
+    if (ok) out.push({ d: h[6], h: h[7], a, q, f: h.f });
   }
   return out;
 }
@@ -442,6 +449,7 @@ function sheet() {
         c.applyMatrix4(n.mesh.matrix); c.renderOrder = 5; marks.add(c);
       }
     }
+    if (n.t === 'p') { const o = el('button', 'b pri', 'Chizma'); o.onclick = () => draw2d(n); acts.append(o); }
     let b = n.up; while (b && b !== root && b.hw) b = b.up;
     if (b && b !== S.at && inside(b, S.at)) { const o = el('button', 'b', 'Blokini tanlash'); o.onclick = () => { S.sel = b; refresh(); }; acts.append(o); }
   }

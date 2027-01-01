@@ -4,7 +4,7 @@
     var MAX_BYTES = 19 * 1024 * 1024;
     var meshes = [], meshIndex = {}, hardwareCache = {};
     var stat = { parts: 0, blocks: 0, hidden: 0 };
-    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 5 };
+    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 6 };
 
     function attempt(fn, def) {
         try { var v = fn(); return (v === undefined || v === null) ? def : v; } catch (e) { return def; }
@@ -141,7 +141,13 @@
         for (i = 0; i < n; i++) {
             attempt(function () {
                 var b = butts[i] || butts.Butts[i];
-                out.push([String(b.Material || '').split('\r')[0].split('\n')[0], num(b.Thickness, 100)]);
+                var row = [String(b.Material || '').split('\r')[0].split('\n')[0], num(b.Thickness, 100)];
+                attempt(function () { // kromka qaysi tomonda: kontur elementining ikki uchi
+                    var el = obj.Contour[b.ElemIndex];
+                    row.push(num(el.Pos1.x, 10), num(el.Pos1.y, 10), num(el.Pos2.x, 10), num(el.Pos2.y, 10));
+                    return 1;
+                });
+                out.push(row);
                 return 1;
             });
         }

@@ -11,7 +11,7 @@ class TFurnPanel extends O{}class TFastener extends O{}class TFurnBlock extends 
 let pos=0;
 const W='ЛДСП Дуб Вотан 16\r123',B='ЛДСП Белый 16',F='МДФ фасад ваниль 16';
 function pan(n,mat,w,h,t,at,ax,tx=2){const p=new TFurnPanel(n);p.ArtPos=String(++pos);p.MaterialName=mat;p.ContourWidth=w;p.ContourHeight=h;p.Thickness=t;p.o=V(...at);p.ax=ax;p.TextureOrientation=tx;
- p.GMin=V(0,0,0);p.GMax=V(w,h,t);p.TriListsCount=1;p.TriLists=[tris(0,0,0,w,h,t)];p.TriLists[0].Material=mt(mat);p.Butts={Count:2,0:{Material:'ПВХ 2мм',Thickness:2},1:{Material:'ПВХ 2мм',Thickness:2}};return p;}
+ p.GMin=V(0,0,0);p.GMax=V(w,h,t);p.TriListsCount=1;p.TriLists=[tris(0,0,0,w,h,t)];p.TriLists[0].Material=mt(mat);p.Contour=[[0,0,w,0],[w,0,w,h],[w,h,0,h],[0,h,0,0]].map(q=>({Pos1:{x:q[0],y:q[1]},Pos2:{x:q[2],y:q[3]}}));p.Butts={Count:2,0:{Material:'ПВХ 2мм',Thickness:2,ElemIndex:0},1:{Material:'ПВХ 2мм',Thickness:2,ElemIndex:1}};return p;}
 const FR=[[1,0,0],[0,1,0],[0,0,1]],SD=[[0,0,1],[0,1,0],[-1,0,0]],HR=[[1,0,0],[0,0,-1],[0,1,0]];
 function blk(n,k,a=0,C=TFurnBlock){const b=new C(n);b.List=true;b.Count=k.length;k.forEach((c,i)=>b[i]=c);b.AnimType=a;b.DatumMode=0;b.DoorAngle=90;return b;}
 function screw(x,y,z,d){const f=new TFastener('Евровинт 7x50');f.o=V(x,y,z);f.ax=d>0?[[0,1,0],[0,0,1],[1,0,0]]:[[0,1,0],[0,0,-1],[-1,0,0]];f.GMin=V(-3,-3,0);f.GMax=V(3,3,50);f.TriListsCount=1;f.TriLists=[tris(-3,-3,0,3,3,50)];
