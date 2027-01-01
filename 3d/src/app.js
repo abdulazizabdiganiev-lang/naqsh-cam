@@ -1,0 +1,339 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+const DATA = 'https://oykcqchchsrhtcnjobnv.supabase.co/storage/v1/object/public/n3d/';
+const $ = (i) => document.getElementById(i);
+const fail = (t) => { $('msg').hidden = false; $('mt').textContent = t; $('bar').hidden = true; };
+
+/* ---------- yuklash ---------- */
+async function load() {
+  const id = decodeURIComponent(location.hash.slice(1).split('&')[0]);
+  if (!id) return fail("Havolada model yo'q. Uni botdan oching.");
+  if (id !== 'demo' && !/^[a-z0-9]{20}$/.test(id)) return fail("Havola noto'g'ri. Uni botdan qayta oching.");
+  let r;
+  try { r = await fetch(id === 'demo' ? 'demo.n3d' : DATA + id + '.n3d'); } catch { return fail("Internet yo'q yoki uzildi. Sahifani yangilang."); }
+  if (!r.ok) return fail("Model topilmadi. U o'chirilgan bo'lishi mumkin.");
+  const size = +r.headers.get('content-length') || 0, rd = r.body.getReader(), ch = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    ch.push(value); got += value.length;
+    if (size) $('bar').firstChild.style.width = Math.min(100, got / size * 100) + '%';
+  }
+  const blob = new Blob(ch), sig = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+  const text = sig[0] === 0x1f && sig[1] === 0x8b
+    ? await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).text() : await blob.text();
+  const nl = text.indexOf('\n');
+  start(JSON.parse(text.slice(0, nl)), JSON.parse(text.slice(nl + 1)));
+}
+
+/* ---------- materiallar ---------- */
+const TONES = [
+  [/бел|oq\b|white|крем|ваниль|vanil/i, '#f1efea', 0], [/ч[её]рн|qora|black|антрацит|antra/i, '#3b3d40', 0],
+  [/графит|т[её]мно-сер|grafit/i, '#5b6065', 0], [/сер|kulrang|gr[ea]y|бетон|beton/i, '#a9adb0', 0],
+  [/беж|beige|капучино|кашемир|kashemir|мокко/i, '#d3c5b2', 0], [/венге|venge|wenge/i, '#54403a', 1],
+  [/орех|yong|walnut/i, '#94694a', 1], [/сонома|sonoma|молоч|ясень|shimo/i, '#d4bf9f', 1],
+  [/дуб|oak|dub|eman|бук|ольха|вишн|груш|дерев|вотан|крафт/i, '#cfa172', 1],
+  [/двп|хдф|hdf|dvp|фанер/i, '#c9ae8a', 0], [/стекл|glass|oyna|зеркал/i, '#b9d3d8', 0], [/металл|алюм|хром|metall|alum/i, '#b6bcc2', 0],
+];
+const SOFT = ['#d9cdb9', '#c5cec6', '#cfc6cc', '#c3ccd6', '#dcc9b6', '#cdd0bd'];
+function tone(n) {
+  for (const [re, c, w] of TONES) if (re.test(n)) return [c, w];
+  let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return [SOFT[h % SOFT.length], 0];
+}
+function grain(color) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 512, 256);
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 90; i++) {
+    const y = rnd() * 256, k = Math.round(rnd() * 2) + 1, a = 2 + rnd() * 4;
+    g.strokeStyle = rnd() > .5 ? `rgba(70,35,10,${.05 + rnd() * .1})` : `rgba(255,240,215,${.05 + rnd() * .1})`;
+    g.lineWidth = .6 + rnd() * 2.2; g.beginPath();
+    for (let x = 0; x <= 512; x += 16) g.lineTo(x, y + Math.sin(x / 512 * Math.PI * 2 * k) * a);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+const mats = new Map(), texs = new Map();
+const OFF = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide };
+function material(leaf) {
+  const name = leaf.t === 'f' ? '\0hw' : (leaf.mat || leaf.n || '');
+  if (!mats.has(name)) {
+    const [c, w] = leaf.t === 'f' ? ['#8b9198', 0] : tone(name);
+    if (w && !texs.has(c)) texs.set(c, grain(c));
+    mats.set(name, {
+      n: new THREE.MeshLambertMaterial({ color: w ? '#fff' : c, map: w ? texs.get(c) : null, ...OFF }),
+      s: new THREE.MeshLambertMaterial({ color: w ? '#ffd9a8' : new THREE.Color(c).lerp(new THREE.Color('#f59e0b'), .3), map: w ? texs.get(c) : null, ...OFF }),
+    });
+  }
+  return mats.get(name);
+}
+const GHOST = new THREE.MeshLambertMaterial({ color: '#c3cccf', transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
+const LINE = new THREE.LineBasicMaterial({ color: '#33403f' });
+const LINE_S = new THREE.LineBasicMaterial({ color: '#c2410c' });
+const LINE_G = new THREE.LineBasicMaterial({ color: '#7c8a8c', transparent: true, opacity: .3, depthWrite: false });
+
+/* ---------- geometriya ---------- */
+const geos = new Map();
+function geometry(meshes, leaf) {
+  const vert = leaf.tx === 2 || (!leaf.tx && leaf.b[4] - leaf.b[1] > leaf.b[3] - leaf.b[0]);
+  const key = leaf.g + (vert ? 'v' : 'h');
+  if (geos.has(key)) return geos.get(key);
+  const [p, ix] = meshes[leaf.g], n = ix.length, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p[ix[i] * 3 + k] / 10;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const nr = g.attributes.normal.array, L = vert ? 1 : 0, W = 1 - L;
+  for (let i = 0; i < n; i++) {
+    const a = [Math.abs(nr[i * 3]), Math.abs(nr[i * 3 + 1]), Math.abs(nr[i * 3 + 2])];
+    const d = a[0] > a[1] ? (a[0] > a[2] ? 0 : 2) : (a[1] > a[2] ? 1 : 2);
+    const u = d === L ? W : L, v = d === 2 ? W : (d === L ? 2 : 2);
+    uv[i * 2] = pos[i * 3 + u] / 900; uv[i * 2 + 1] = pos[i * 3 + v] / 420;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  const o = { g, e: new THREE.EdgesGeometry(g, 28) };
+  geos.set(key, o);
+  return o;
+}
+
+/* ---------- sahna ---------- */
+const FAC = /фасад|fasad|facade|двер|eshik|dver|door/i;
+const V = THREE.Vector3, UP = new V(0, 1, 0);
+let R, scene, cam, ctl, root, head;
+const leaves = [], holes = [], anims = [];
+const S = { at: null, sel: null, block: true, fac: false, hw: false, open: 0, hidden: [] };
+const marks = new THREE.Group();
+
+function start(h, data) {
+  head = h; document.title = h.name + ' · Nurafshon 3D';
+  try { R = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); } catch { return fail("Bu brauzer 3D ni ko'rsata olmaydi. Chrome'da oching."); }
+  R.setPixelRatio(Math.min(devicePixelRatio, 2));
+  scene = new THREE.Scene(); scene.background = new THREE.Color('#e9ecef');
+  scene.add(new THREE.HemisphereLight('#ffffff', '#b9b4ab', 2.3));
+  const sun = new THREE.DirectionalLight('#fff', 1.5); sun.position.set(.45, .8, 1); scene.add(sun);
+  cam = new THREE.PerspectiveCamera(38, 1, 10, 100000); ctl = new OrbitControls(cam, R.domElement);
+  ctl.enableDamping = false; ctl.addEventListener('change', draw); scene.add(marks);
+
+  root = { t: 'g', n: h.name, c: data.tree, up: null };
+  (function walk(n, up, fac, hw, chain) {
+    n.up = up; n.fac = fac || FAC.test(n.n || '') && n.t !== 'g' || (n.an >= 2 && n.an <= 7) || n.an === 11;
+    n.hwIn = hw || !!n.hw || n.t === 'f';
+    if (n.an >= 2 && n.an <= 8) { chain = [...chain, n]; anims.push(n); }
+    if (n.t === 'g') {
+      n.leaves = [];
+      for (const c of n.c) { walk(c, n, n.fac, n.hwIn, chain); n.leaves.push(...(c.t === 'g' ? c.leaves : [c])); }
+      n.count = n.leaves.filter((l) => !l.hwIn).length;
+    } else {
+      const m = n.m;
+      n.M = new THREE.Matrix4().set(m[0], m[3], m[6], m[9], m[1], m[4], m[7], m[10], m[2], m[5], m[8], m[11], 0, 0, 0, 1);
+      n.box = new THREE.Box3(new V(n.b[0], n.b[1], n.b[2]), new V(n.b[3], n.b[4], n.b[5])).applyMatrix4(n.M);
+      n.chain = chain;
+      const g = geometry(data.meshes, n), me = new THREE.Mesh(g.g, material(n).n), ln = new THREE.LineSegments(g.e, LINE);
+      me.matrixAutoUpdate = ln.matrixAutoUpdate = false; me.matrix.copy(n.M); ln.raycast = () => {};
+      me.add(ln); me.userData.n = n; n.mesh = me; n.line = ln; scene.add(me); leaves.push(n);
+      n.small = n.hwIn && n.box.getSize(new V()).length() < 70;
+      for (const o of n.h || []) holes.push(o);
+    }
+  })(root, null, false, false, []);
+  anims.forEach(prepAnim);
+  S.at = root;
+  while (S.at.c.length === 1 && S.at.c[0].t === 'g' && !S.at.c[0].hw) S.at = S.at.c[0]; // bitta umumiy blok bo'lsa ichidan boshlaymiz
+  root = S.at; root.n = root.n || h.name;
+  $('msg').hidden = true; $('top').hidden = false;
+  $('bF').hidden = !leaves.some((l) => l.fac); $('bP').hidden = !anims.length;
+  addEventListener('resize', size); size(); refresh(); view('iso');
+}
+function size() {
+  const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw();
+}
+let due = false;
+function draw() { if (!due) { due = true; requestAnimationFrame(() => { due = false; R.render(scene, cam); }); } }
+
+const boxOf = (n) => {
+  const b = new THREE.Box3();
+  if (n.t !== 'g') return b.copy(n.box);
+  const main = n.leaves.filter((l) => !l.hwIn);
+  for (const l of main.length ? main : n.leaves) b.union(l.box);
+  return b;
+};
+const dims = (n) => {
+  if (n.s) return `${n.s[0]} × ${n.s[1]} × ${n.s[2]} mm`;
+  const s = boxOf(n).getSize(new V()), f = (x) => Math.round(x);
+  return n.t === 'g' ? `Eni ${f(s.x)} · Bo'yi ${f(s.y)} · Chuqurligi ${f(s.z)} mm` : `${f(s.x)} × ${f(s.y)} × ${f(s.z)} mm`;
+};
+const inside = (n, top) => { for (; n; n = n.up) if (n === top) return true; return false; };
+const title = (n) => n.n || (n.t === 'g' ? 'Nomsiz blok' : 'Nomsiz detal');
+
+/* ---------- eshik va tortmalar ---------- */
+function prepAnim(n) {
+  const b = boxOf(n), c = b.getCenter(new V()), s = b.getSize(new V());
+  let p = n.up; while (p.up && p.an) p = p.up;
+  const pc = boxOf(p).getCenter(new V()), f = new V();
+  if (n.an === 8) {
+    const fl = n.leaves.find((l) => FAC.test(l.n)), d = fl ? fl.box.getCenter(new V()).sub(c) : new V(0, 0, 1);
+    if (Math.abs(d.x) > Math.abs(d.z)) f.x = Math.sign(d.x); else f.z = Math.sign(d.z) || 1;
+  } else if (s.x < s.z) f.x = Math.sign(c.x - pc.x) || 1; else f.z = Math.sign(c.z - pc.z) || 1;
+  const r = new V().crossVectors(UP, f), w = Math.abs(r.dot(s)), a = THREE.MathUtils.degToRad(Math.min(Math.abs(n.ang) || 90, 110));
+  const T = (v, t) => new THREE.Matrix4().makeTranslation(v.x * t, v.y * t, v.z * t);
+  const rot = (piv, ax, k) => (t) => T(piv, 1).multiply(new THREE.Matrix4().makeRotationAxis(ax, k * t)).multiply(T(piv, -1));
+  const back = c.clone().addScaledVector(f, -Math.abs(f.dot(s)) / 2);
+  const side = (k) => back.clone().addScaledVector(r, k * w / 2), ver = (k) => back.clone().addScaledVector(UP, k * s.y / 2);
+  n.T = { 2: () => rot(side(-1), UP, -a), 3: () => rot(side(1), UP, a), 4: () => rot(ver(-1), r, a), 5: () => rot(ver(1), r, -a),
+    6: () => (t) => T(r, -w * .9 * t), 7: () => (t) => T(r, w * .9 * t), 8: () => (t) => T(f, Math.abs(f.dot(s)) * .65 * t) }[n.an]();
+}
+function pose() {
+  for (const l of leaves) if (l.chain.length) {
+    const m = new THREE.Matrix4(); for (const a of l.chain) m.multiply(a.T(S.open));
+    l.mesh.matrix.copy(m.multiply(l.M)); l.mesh.matrixWorldNeedsUpdate = true;
+  }
+  draw();
+}
+let an = 0;
+function toggleOpen() {
+  const to = $('bP').getAttribute('aria-pressed') === 'true' ? 0 : 1, from = S.open, t0 = performance.now();
+  $('bP').setAttribute('aria-pressed', !!to); marks.clear(); cancelAnimationFrame(an);
+  const dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 550;
+  (function f(t) {
+    const k = Math.min(1, Math.max(0, (t - t0) / dur)); S.open = from + (to - from) * (1 - (1 - k) ** 3); pose();
+    if (k < 1) an = requestAnimationFrame(f);
+  })(t0);
+}
+
+/* ---------- ko'rinish ---------- */
+const shown = (l) => inside(l, S.at) && !(S.fac && l.fac) && !(l.small && !S.hw) && !S.hidden.some((h) => inside(l, h));
+function refresh() {
+  for (const l of leaves) {
+    const v = l.mesh.visible = shown(l); if (!v) continue;
+    const on = S.sel && inside(l, S.sel), gh = S.sel && !on, m = material(l);
+    l.mesh.material = gh ? GHOST : on ? m.s : m.n; l.line.material = gh ? LINE_G : on ? LINE_S : LINE;
+    l.line.visible = !(l.t === 'f' && l.small);
+  }
+  marks.clear(); sheet();
+  $('mB').setAttribute('aria-pressed', S.block); $('mD').setAttribute('aria-pressed', !S.block); $('bF').setAttribute('aria-pressed', S.fac);
+  $('crumb').hidden = S.at === root;
+  const path = []; for (let n = S.at; n && n !== root; n = n.up) path.unshift(title(n));
+  $('cname').textContent = path.join(' › ');
+  $('undo').hidden = !S.hidden.length; $('undo').textContent = `Yashirilgan: ${S.hidden.length} · qaytarish`;
+  $('bH').textContent = S.hw ? 'Mayda furniturani yashirish' : "Mayda furniturani ko'rsatish";
+  draw();
+}
+const DIRS = { front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 1, .001], iso: [-.55, .38, 1] };
+function view(k) { fit(new V(...DIRS[k]).normalize()); }
+function fit(dir) {
+  const b = new THREE.Box3(); for (const l of leaves) if (l.mesh.visible) b.union(l.box);
+  if (b.isEmpty()) return;
+  const c = b.getCenter(new V()); dir = dir || cam.position.clone().sub(ctl.target).normalize();
+  const z = dir, x = new V().crossVectors(UP, z).normalize(), y = new V().crossVectors(z, x);
+  const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), tx = ty * cam.aspect; let d = 0;
+  for (let i = 0; i < 8; i++) {
+    const p = new V(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).sub(c);
+    d = Math.max(d, p.dot(z) + Math.abs(p.dot(x)) / tx, p.dot(z) + Math.abs(p.dot(y)) / (ty * .72));
+  }
+  d *= 1.08; cam.near = Math.max(5, d / 200); cam.far = d * 30; cam.updateProjectionMatrix();
+  ctl.target.copy(c); cam.position.copy(c).addScaledVector(z, d); ctl.update(); draw();
+}
+
+/* ---------- blok ichiga kirish ---------- */
+function enter(n, push = true) {
+  S.at = n; S.sel = null; if (push) history.pushState({ n3d: 1 }, ''); refresh(); fit();
+}
+function up() { if (S.at === root) return; const n = S.at; S.at = n.up; S.sel = n; S.block = true; refresh(); fit(); }
+addEventListener('popstate', up);
+addEventListener('hashchange', () => location.reload());
+
+function pick(n) {
+  if (S.block) while (n.up && n.up !== S.at) n = n.up;
+  else if (n.hwIn && n.t !== 'f') while (n.up && n.up.hw) n = n.up;
+  S.sel = S.sel === n ? null : n; refresh();
+}
+const ray = new THREE.Raycaster(); let down = null, touches = 0, lastTap = null;
+$('cv').addEventListener('pointerdown', (e) => { closeAll(); touches++; down = touches === 1 ? [e.clientX, e.clientY, performance.now()] : null; });
+addEventListener('pointercancel', () => { touches = 0; down = null; });
+addEventListener('pointerup', (e) => {
+  touches = Math.max(0, touches - 1);
+  if (!down || e.target !== $('cv')) return;
+  const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 500; down = null;
+  if (moved) return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
+  const hit = ray.intersectObjects(leaves.filter((l) => l.mesh.visible).map((l) => l.mesh), false)[0], now = performance.now();
+  if (!hit) { S.sel = null; lastTap = null; return refresh(); }
+  let n = hit.object.userData.n, b = n; while (b.up && b.up !== S.at) b = b.up;
+  if (S.block && b.t === 'g' && lastTap && lastTap[0] === b && now - lastTap[1] < 350) { lastTap = null; return enter(b); } // ikki marta bosish
+  lastTap = [b, now]; pick(n);
+});
+
+/* ---------- pastki oyna ---------- */
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+function panelHoles(l) {
+  const inv = l.M.clone().invert(), b = l.b, out = [];
+  for (const h of holes) {
+    const d = new V(h[3], h[4], h[5]), a = new V(h[0], h[1], h[2]).applyMatrix4(inv), q = d.clone().transformDirection(inv);
+    const c = a.clone().addScaledVector(q, h[7] / 2);
+    const ok = [c, a.clone().addScaledVector(q, 1), a.clone().addScaledVector(q, h[7] - 1)].some((p) => p.x > b[0] && p.x < b[3] && p.y > b[1] && p.y < b[4] && p.z > b[2] && p.z < b[5]);
+    if (ok) out.push({ d: h[6], h: h[7], a, q });
+  }
+  return out;
+}
+const MARK = new THREE.MeshBasicMaterial({ color: '#c2410c', depthTest: false, transparent: true, opacity: .85 });
+function sheet() {
+  const s = $('sheet'), n = S.sel; s.hidden = !n; s.textContent = ''; if (!n) return;
+  const x = el('button', 'x', '×'); x.setAttribute('aria-label', 'Yopish'); x.onclick = () => { S.sel = null; refresh(); };
+  s.append(x, el('h2', '', (n.a ? n.a + ' · ' : '') + title(n)), el('div', 'sz', dims(n)));
+  const acts = el('div', 'acts');
+  if (n.t === 'g') {
+    s.append(el('div', 'mut', `${n.count} ta detal`));
+    const o = el('button', 'b pri', "Ichini ochish"); o.onclick = () => enter(n); acts.append(o);
+  } else {
+    if (n.mat) s.append(el('div', 'mut', n.mat));
+    if (n.e) {
+      const g = {}; for (const [m, t] of n.e) { const k = `${m} ${t} mm`; g[k] = (g[k] || 0) + 1; }
+      s.append(el('div', 'mut', 'Kromka: ' + Object.entries(g).map(([k, c]) => `${k}, ${c} tomon`).join('; ')));
+    }
+    if (n.t === 'p') {
+      const hs = panelHoles(n), g = {};
+      for (const h of hs) { const k = `Ø${h.d}×${h.h}`; g[k] = (g[k] || 0) + 1; }
+      if (hs.length) s.append(el('div', 'mut', `Teshiklar (${hs.length}): ` + Object.entries(g).map(([k, c]) => `${k} — ${c} ta`).join(', ')));
+      for (const h of hs) {
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(h.d / 2, h.d / 2, h.h, 14), MARK);
+        c.position.copy(h.a).addScaledVector(h.q, h.h / 2); c.quaternion.setFromUnitVectors(UP, h.q);
+        c.applyMatrix4(n.mesh.matrix); c.renderOrder = 5; marks.add(c);
+      }
+    }
+    let b = n.up; while (b && b.hw) b = b.up;
+    if (b && b !== S.at && inside(b, S.at)) { const o = el('button', 'b', 'Blokini tanlash'); o.onclick = () => { S.sel = b; refresh(); }; acts.append(o); }
+  }
+  const h = el('button', 'b', 'Yashirish'); h.onclick = () => { S.hidden.push(n); S.sel = null; refresh(); }; acts.append(h); s.append(acts);
+}
+
+/* ---------- tugmalar ---------- */
+let tt; const toast = (t) => { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 2500); };
+const closeAll = () => { $('menu').hidden = $('list').hidden = true; };
+$('mB').onclick = () => { S.block = true; S.sel = null; refresh(); };
+$('mD').onclick = () => { S.block = false; S.sel = null; refresh(); };
+$('bF').onclick = () => { S.fac = !S.fac; if (S.fac && S.sel && S.sel.fac) S.sel = null; refresh(); };
+$('bP').onclick = toggleOpen;
+$('bUp').onclick = () => history.back();
+$('undo').onclick = () => { S.hidden.pop(); refresh(); };
+$('bM').onclick = () => { const v = $('menu').hidden; closeAll(); $('menu').hidden = !v; };
+$('views').onclick = (e) => { const v = e.target.dataset.v; if (v) { view(v); closeAll(); } };
+$('bH').onclick = () => { S.hw = !S.hw; closeAll(); refresh(); };
+$('bS').onclick = async () => {
+  closeAll();
+  try { if (navigator.share) await navigator.share({ title: head.name, url: location.href }); else { await navigator.clipboard.writeText(location.href); toast('Havola nusxalandi'); } }
+  catch (e) { if (e.name !== 'AbortError') toast("Havolani brauzer manzil qatoridan nusxalang"); }
+};
+$('bList').onclick = () => {
+  const open = $('list').hidden; closeAll(); if (!open) return;
+  const l = $('list'); l.textContent = ''; l.hidden = false; l.append(el('h2', '', title(S.at)));
+  const kids = S.at.c.filter((c) => !c.hwIn).sort((a, b) => (b.t === 'g') - (a.t === 'g'));
+  for (const n of kids) {
+    const r = el('div', 'ln'), i = el('button', 'it'); i.append(el('b', '', (n.a ? n.a + ' · ' : '') + title(n)), el('span', 'mut', dims(n) + (n.t === 'g' ? ` · ${n.count} detal` : '')));
+    i.onclick = () => { closeAll(); S.hidden = S.hidden.filter((h) => h !== n); if (n.fac) S.fac = false; S.sel = n; refresh(); }; r.append(i);
+    if (n.t === 'g') { const o = el('button', 'op', 'Ochish'); o.onclick = () => { closeAll(); enter(n); }; r.append(o); }
+    l.append(r);
+  }
+};
+load().catch((e) => { console.error(e); fail("Modelni ochib bo'lmadi. Bazis'dan qayta yuboring."); });
