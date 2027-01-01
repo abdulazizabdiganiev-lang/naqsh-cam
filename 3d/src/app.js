@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { openDrawing, closeDrawing, drawingOpen, initDrawing } from './draw.js';
+import { findCuts } from './cuts.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const DATA = 'https://oykcqchchsrhtcnjobnv.supabase.co/storage/v1/object/public/n3d/';
@@ -223,8 +224,9 @@ function start(h, data) {
 function info(h, data) {
   const out = [JSON.stringify(h), `leaves=${leaves.length} fac=${leaves.filter((l) => l.fac).length} anims=${anims.length} ` + JSON.stringify(anims.map((a) => a.an))], dia = {};
   for (const o of holes) dia[`${o[6]}x${o[7]}`] = (dia[`${o[6]}x${o[7]}`] || 0) + 1;
-  out.push('DBG ' + JSON.stringify(data.dbg || null), 'MATS ' + JSON.stringify(data.mats || null), 'UV ' + leaves.filter((l) => l.uv).slice(0, 8).map((l) => l.n + l.uv).join(' ; '));
-  out.push('HOLES ' + JSON.stringify(dia), 'NOCUP ' + leaves.filter((l) => l.fac && !l.chain.length).map((l) => dims(l)).join('; '));
+  out.push('DBG v' + (data.dbg && data.dbg.v));
+  const c = {}; for (const l of leaves) if (l.t === 'p') for (const x of findCuts(l.triPos(), l.b, []).cuts) { const k = `${l.n} ${dims(l)}: ${x.name} ${x.face} ${x.size} ${x.extra}`; c[k] = (c[k] || 0) + 1; }
+  out.push(...Object.entries(c).map(([k, n]) => `${n}x ${k}`));
   const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
 }
 function size() {
