@@ -6,8 +6,9 @@ var YOZ = (function () {
   function rgb(h) { h = parseInt(h.slice(1), 16); return [(h >> 16) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; }
   function bayt(u) { return fetch(u).then(function (r) { if (!r.ok) throw Error(u); return r.arrayBuffer(); }); }
   function teskari(m) { var d = m[0] * m[3] - m[1] * m[2]; return [m[3] / d, -m[1] / d, -m[2] / d, m[0] / d, (m[2] * m[5] - m[3] * m[4]) / d, (m[1] * m[4] - m[0] * m[5]) / d]; }
+  async function bayt0(m) { return m.b instanceof Blob ? new Uint8Array(await m.b.arrayBuffer()) : m.b.slice(); } // manbaning to'liq baytlari: katta fayl diskda turadi, faqat kerak bo'lganda o'qiladi
   async function lib(m) { // manbaning tahrirlanadigan nusxasi; o'qib bo'lmasa null
-    if (!m.rasm && !m.lib) try { m.lib = await L.PDFDocument.load(m.b.slice(), { updateMetadata: false }); if (m.lib.getPageCount() !== m.n) throw 0; } catch (e) { m.rasm = 1; m.lib = null; } return m.rasm ? null : m.lib; }
+    if (!m.rasm && !m.lib) try { m.lib = await L.PDFDocument.load(await bayt0(m), { updateMetadata: false, parseSpeed: 3000 }); if (m.lib.getPageCount() !== m.n) throw 0; } catch (e) { m.rasm = 1; m.lib = null; } return m.rasm ? null : m.lib; }
   async function birS(m, i, e, yas, B) { // bitta sahifali hujjat: e — tahrir, yas — izoh va formalar ham tarkibga qo'shiladi
     var l = await lib(m); if (!l) throw Error('himoyalangan'); var d = await L.PDFDocument.create(), C = L.PDFObjectCopier.for(l.context, d.context), n = C.copy(l.getPage(i).node), pg = L.PDFPage.of(n, d.context.register(n), d), oc = l.catalog.get(L.PDFName.of('OCProperties')); if (oc) d.catalog.set(L.PDFName.of('OCProperties'), C.copy(oc)); d.addPage(pg);
     var yo = TAR.qatlam(l, l.getPage(i)), faq = e && e.f; if (!TAR.bosh(e) || B || yo.length) { var T = TAR.tahlil(d.context, pg); e = TAR.qirq(T, e, { B: B, yo: yo }); TAR.qoy(d, pg, T, TAR.qayta(T, e)); if (faq) pg.node.delete(L.PDFName.of('Annots')); } if (yas) { TAR.yopish(d, pg, B); pg.node.delete(L.PDFName.of('Annots')); } await d.flush(); TAR.axlat(d); return d; }
@@ -16,7 +17,7 @@ var YOZ = (function () {
     var out = null, joy = [], i, p, m, fnt = {}, img = {}, gs = {}, kerakR = pages.map(function (q) { return !!(hammaR || q.s && M[q.s].rasm || PISH(q)); });
     for (i = 0; i < pages.length; i++) { m = pages[i].s && M[pages[i].s]; if (m) await lib(m); if (m && m.rasm) kerakR[i] = true; }
     var bir = pages[0].s, asl = bir && !kerakR.some(Boolean) && pages.length === M[bir].n && pages.every(function (q, j) { return q.s === bir && q.i === j; });
-    if (asl) { out = await L.PDFDocument.load(M[bir].b.slice(), { updateMetadata: false }); joy = out.getPages(); } // tartib o'zgarmagan: mundarija, havola va formalar ham saqlanadi
+    if (asl) { out = await L.PDFDocument.load(await bayt0(M[bir]), { updateMetadata: false, parseSpeed: 3000 }); joy = out.getPages(); } // tartib o'zgarmagan: mundarija, havola va formalar ham saqlanadi
     else {
       out = await L.PDFDocument.create(); var guruh = {}; pages.forEach(function (q, j) { if (!q.s || kerakR[j]) return; var k = 0; while (guruh[q.s + '|' + k] && guruh[q.s + '|' + k].some(function (g) { return g[0] === q.i; })) k++; (guruh[q.s + '|' + k] = guruh[q.s + '|' + k] || []).push([q.i, j]); });
       for (var g in guruh) { var C = await out.copyPages(M[g.split('|')[0]].lib, guruh[g].map(function (x) { return x[0]; })); guruh[g].forEach(function (x, j) { joy[x[1]] = C[j]; }); }
@@ -41,7 +42,7 @@ var YOZ = (function () {
         else { var I = await rasm(b.i), xn = 'NI' + String(b.i).replace(/\W/g, ''), q = b.m; pg.node.setXObject(L.PDFName.of(xn), I.ref); ops.push(L.pushGraphicsState(), holat(pg, b.o), L.concatTransformationMatrix(b.w * q[0], b.w * q[1], -b.h * q[2], -b.h * q[3], q[4] + b.h * q[2], q[5] + b.h * q[3]), L.drawObject(xn), L.popGraphicsState()); } } }
       ops.push(L.popGraphicsState()); if (bor) pg.pushOperators.apply(pg, ops);
     }
-    if (tahr) { await out.flush(); TAR.axlat(out); } return out.save();
+    if (tahr) { await out.flush(); TAR.axlat(out); } return out.save({ objectsPerTick: 3000 });
   }
   return { yig: yig, PISH: PISH, lib: lib, bir: birS };
 })();
