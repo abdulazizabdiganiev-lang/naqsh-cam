@@ -46,7 +46,7 @@ function spread(p, gap) {
 
 function render(again) {
   const { leaf: l, W, H } = D, box = $('dwc'), s = $('dws'); s.textContent = '';
-  const bw = box.clientWidth, bh = box.clientHeight, mL = 64, mR = 46, mT = 70, mB = 40;
+  const bw = box.clientWidth, bh = box.clientHeight, mL = 64, mR = 46, mT = 130, mB = 40;
   const k = Math.min((bw - mL - mR) / W, (bh - mT - mB) / H) * D.zoom, w = W * k, h = H * k;
   const ox = mL + (bw - mL - mR - w) / 2 + D.px, oy = mT + (bh - mT - mB - h) / 2 + D.py;
   s.setAttribute('viewBox', `0 0 ${bw} ${bh}`);
