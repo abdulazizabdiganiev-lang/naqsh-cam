@@ -250,7 +250,7 @@ function size() {
   const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw(); resizeAsm();
 }
 let due = false;
-function draw() { if (R && !due) { due = true; requestAnimationFrame(() => { due = false; R.render(scene, cam); placeDims(cam); }); } }
+function draw() { if (R && !due) { due = true; requestAnimationFrame(() => { due = false; placeDims(cam); R.render(scene, cam); }); } }
 
 const boxOf = (n) => {
   const b = new THREE.Box3();
@@ -447,12 +447,11 @@ function sizes() {
     let L = B.filter((u) => vis(u.n)).map((u) => [u.n, u.f]);
     const own = B.find((u) => S.at !== root && inside(S.at, u.n)); if (own) L = [[S.at, own.f]];
     if (S.sel && S.sel.t === 'g') { const o = B.find((u) => inside(S.sel, u.n)); L = [[S.sel, o ? o.f : B[0] ? B[0].f : new V(0, 0, 1)]]; }
-    const mid = boxOf(root).getCenter(new V()).y;
     for (const [n, f] of L) {
       const b = boxOf(n), s = b.getSize(new V()), d = f.x ? 'x' : 'z', w = f.x ? 'z' : 'x', r = new V().crossVectors(UP, f), a = new V(), c = new V(), e = new V();
-      const front = f[d] > 0 ? b.max[d] + 15 : b.min[d] - 15, hi = b.getCenter(new V()).y > mid || L.length === 1;
-      a[d] = c[d] = e[d] = front; a[w] = b.min[w]; c[w] = b.max[w]; a.y = c.y = hi ? b.max.y + 30 : b.min.y - 30; D.push({ a: a.clone(), b: c.clone(), t: mm(s[w]), k: 'b', pri: s[w] });
-      e[w] = (r[w] > 0 ? b.min[w] : b.max[w]) + r[w] * Math.min(45, s[w] * .15); const t = e.clone(); e.y = b.min.y; t.y = b.max.y; D.push({ a: e, b: t, t: mm(s.y), k: 'b', pri: s.y * .5 });
+      a[d] = c[d] = e[d] = f[d] > 0 ? b.min[d] : b.max[d]; // orqa devor tekisligida
+      a[w] = b.min[w]; c[w] = b.max[w]; a.y = c.y = b.max.y - Math.min(110, s.y * .2); D.push({ a: a.clone(), b: c.clone(), t: mm(s[w]), k: 'b', pri: s[w] });
+      e[w] = (r[w] > 0 ? b.min[w] : b.max[w]) + r[w] * Math.min(110, s[w] * .18); const t = e.clone(); e.y = b.min.y; t.y = b.max.y; D.push({ a: e, b: t, t: mm(s.y), k: 'b', pri: s.y * .5 });
     }
   }
   setDims(D);
