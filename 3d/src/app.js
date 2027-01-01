@@ -196,8 +196,8 @@ function start(h, data) {
       n.M = new THREE.Matrix4().set(m[0], m[3], m[6], m[9], m[1], m[4], m[7], m[10], m[2], m[5], m[8], m[11], 0, 0, 0, 1);
       n.box = new THREE.Box3(new V(n.b[0], n.b[1], n.b[2]), new V(n.b[3], n.b[4], n.b[5])).applyMatrix4(n.M);
       n.chain = chain;
-      const raw = data.meshes[n.g]; n.fake = n.t === 'f' && raw[0].length === 24 && raw[1].length === 36; // quti = asl shakli kelmagan
-      const g = n.fake && n.h ? holeBody(n) : geometry(data.meshes, n), me = new THREE.Mesh(g.g, material(n).n), ln = new THREE.LineSegments(g.e, LINE);
+      const raw = data.meshes[n.g]; n.fake = n.t === 'f' && !!n.h && raw[0].length === 24 && raw[1].length === 36; // quti = asl shakli kelmagan
+      const g = n.fake ? holeBody(n) : geometry(data.meshes, n), me = new THREE.Mesh(g.g, material(n).n), ln = new THREE.LineSegments(g.e, LINE);
       me.matrixAutoUpdate = ln.matrixAutoUpdate = false; me.matrix.copy(n.M); ln.raycast = () => {};
       me.add(ln); me.userData.n = n; n.mesh = me; n.line = ln; scene.add(me); leaves.push(n);
       n.small = n.fake || n.t === 'f' && n.box.getSize(new V()).length() < 70;
