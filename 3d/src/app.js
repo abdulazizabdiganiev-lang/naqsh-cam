@@ -94,6 +94,9 @@ function material(leaf) {
   return leaf.look = L.length === 1 ? L[0] : { n: L.map((x) => x.n), s: L.map((x) => x.s) };
 }
 const GHOST = new THREE.MeshLambertMaterial({ color: '#c3cccf', transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
+const XRAY = new THREE.MeshLambertMaterial({ color: '#7fb0c8', transparent: true, opacity: .09, depthWrite: false, side: THREE.DoubleSide });
+const XLINE = new THREE.LineBasicMaterial({ color: '#1f5673', transparent: true, opacity: .6, depthWrite: false });
+const XHW = new THREE.MeshLambertMaterial({ color: '#e0662a', side: THREE.DoubleSide });
 const LINE = new THREE.LineBasicMaterial({ color: '#33403f' });
 const LINE_S = new THREE.LineBasicMaterial({ color: '#c2410c' });
 const LINE_G = new THREE.LineBasicMaterial({ color: '#7c8a8c', transparent: true, opacity: .3, depthWrite: false });
@@ -226,6 +229,32 @@ const inside = (n, top) => { for (; n; n = n.up) if (n === top) return true; ret
 const title = (n) => n.n || (n.t === 'g' ? 'Nomsiz blok' : 'Nomsiz detal');
 
 /* ---------- eshik va tortmalar ---------- */
+/** Petlyaning kosasi eshik bilan yuradi, yelkasi va plankasi korpusda qoladi */
+function splitHinge(q, l, o) {
+  const g = q.mesh.geometry, P = g.attributes.position, lo = l.box.min[o] - 5, hi = l.box.max[o] + 5, c = new V(), t = new V();
+  const gr = g.groups.length ? g.groups : [{ start: 0, count: P.count, materialIndex: 0 }];
+  const out = [0, 1].map(() => ({ pos: [], nor: [], uv: [], groups: [] }));
+  for (const z of gr) {
+    const at = out.map((u) => u.pos.length / 3);
+    for (let i = z.start; i < z.start + z.count; i += 3) {
+      c.set(0, 0, 0); for (let j = 0; j < 3; j++) c.add(t.fromBufferAttribute(P, i + j)); c.divideScalar(3).applyMatrix4(q.M);
+      const u = out[c[o] > lo && c[o] < hi ? 0 : 1];
+      for (let j = i; j < i + 3; j++) for (const [k, n, e] of [['position', 3, u.pos], ['normal', 3, u.nor], ['uv', 2, u.uv]]) for (let w = 0; w < n; w++) e.push(g.attributes[k].array[j * n + w]);
+    }
+    out.forEach((u, i) => { const n = u.pos.length / 3 - at[i]; if (n) u.groups.push([at[i], n, z.materialIndex]); });
+  }
+  if (!out[0].pos.length || !out[1].pos.length) return;
+  const geo = out.map((u) => {
+    const b = new THREE.BufferGeometry();
+    b.setAttribute('position', new THREE.Float32BufferAttribute(u.pos, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(u.nor, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(u.uv, 2));
+    if (g.groups.length) for (const z of u.groups) b.addGroup(...z);
+    return b;
+  });
+  const s = { ...q, chain: [], h: null }; s.mesh = new THREE.Mesh(geo[1], material(q).n); s.mesh.matrixAutoUpdate = false; s.mesh.matrix.copy(q.M);
+  s.mesh.userData.n = s; s.line = new THREE.LineSegments(new THREE.BufferGeometry(), LINE); s.mesh.add(s.line); s.line.raycast = () => {};
+  q.mesh.geometry = geo[0]; q.line.visible = false; scene.add(s.mesh); leaves.push(s);
+  for (let n = q.up; n; n = n.up) n.leaves.push(s);
+}
 /** Kargo: petlyasi ham, tortmasi ham yo'q tor va baland fasad oldinga suriladi (120 mm dan tori falsh panel) */
 function cargo(l, s, k, o) {
   let top = l, named = false;
@@ -250,6 +279,7 @@ function hinges() {
     const own = l.up.leaves.filter((q) => q !== l && q.t === 'f' && !q.chain.length); // petlyasi eshik bilan yuradi
     m.leaves = l.up.leaves.filter((q) => q.t === 'p').length === 1 ? [l, ...own] : [l];
     for (const q of m.leaves) q.chain = [m];
+    for (const q of own) if (q.box.getSize(new V()).length() > 50) splitHinge(q, l, k === 'x' ? 'z' : 'x');
   }
   // Petlyasiz fasad orqasida tortma bo'lsa, ikkalasi birga suriladi
   const BX = /tandem|box|ящик|yashik|tortma/i, boxes = [];
@@ -310,12 +340,14 @@ function swing(list, to) {
 }
 const toggleOpen = () => swing(anims, $('bP').getAttribute('aria-pressed') === 'true' ? 0 : 1);
 /* ---------- ko'rinish ---------- */
-const shown = (l) => inside(l, S.at) && !(S.fac && l.fac) && !(l.small && !S.hw) && !S.hidden.some((h) => inside(l, h));
+const shown = (l) => inside(l, S.at) && !(S.fac && l.fac) && !(l.small && !S.hw && !S.xr) && !S.hidden.some((h) => inside(l, h));
 function refresh() {
   for (const l of leaves) {
     const v = l.mesh.visible = shown(l); if (!v) continue;
     const on = S.sel && inside(l, S.sel), gh = S.sel && !on, m = material(l);
-    l.mesh.material = gh ? GHOST : on ? m.s : m.n; l.line.material = gh ? LINE_G : on ? LINE_S : LINE;
+    const x = S.xr && !on;
+    l.mesh.material = x ? (!l.hwIn ? XRAY : gh ? GHOST : l.t === 'f' ? XHW : m.n) : gh ? GHOST : on ? m.s : m.n;
+    l.line.material = x ? (gh ? LINE_G : XLINE) : gh ? LINE_G : on ? LINE_S : LINE;
     l.line.visible = !l.hwIn || l.big;
   }
   sheet();
@@ -324,6 +356,7 @@ function refresh() {
   const path = []; for (let n = S.at; n && n !== root; n = n.up) path.unshift(title(n));
   $('cname').textContent = path.join(' › ');
   $('undo').hidden = !S.hidden.length; $('undo').textContent = `Yashirilgan: ${S.hidden.length} · qaytarish`;
+  $('bX').setAttribute('aria-pressed', !!S.xr); $('bX').textContent = S.xr ? "Oddiy ko'rinish" : "Rentgen ko'rinishi";
   $('bH').textContent = S.hw ? 'Mayda furniturani yashirish' : "Mayda furniturani ko'rsatish";
   draw();
 }
@@ -431,6 +464,7 @@ $('bUp').onclick = () => history.back();
 $('undo').onclick = () => { S.hidden.pop(); refresh(); };
 $('bM').onclick = () => { const v = $('menu').hidden; closeAll(); $('menu').hidden = !v; };
 $('views').onclick = (e) => { const v = e.target.dataset.v; if (v) { view(v); closeAll(); } };
+$('bX').onclick = () => { S.xr = !S.xr; closeAll(); refresh(); };
 $('bH').onclick = () => { S.hw = !S.hw; closeAll(); refresh(); };
 $('bS').onclick = async () => {
   closeAll();

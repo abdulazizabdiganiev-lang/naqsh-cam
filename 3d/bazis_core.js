@@ -1,6 +1,6 @@
 // N3D_CORE: Nurafshon 3D skriptining asosiy qismi. Uni bazis_script.js yuklab ishga tushiradi.
 (function () {
-    var MAX_HARDWARE_TRI = 3000;
+    var MAX_HARDWARE_TRI = 60000;
     var MAX_BYTES = 19 * 1024 * 1024;
     var meshes = [], meshIndex = {}, hardwareCache = {};
     var stat = { parts: 0, blocks: 0, hidden: 0 };
@@ -110,6 +110,7 @@
                 if (ids[0] !== ids[1] && ids[1] !== ids[2] && ids[0] !== ids[2]) idx.push(ids[0], ids[1], ids[2]);
             }
         }
+        if (total > 2000) (dbg.big = dbg.big || []).push([String(obj.Name).slice(0, 40), total]);
         var all = [], starts = [], gm = [];
         for (i = 0; i < order.length; i++) {
             if (!byMat[order[i]].length) continue;
