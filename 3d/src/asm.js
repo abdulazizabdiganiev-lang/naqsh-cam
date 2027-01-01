@@ -10,7 +10,7 @@ const ROLE = {
 };
 const thin = (b) => { const s = b.getSize(new V()); return s.x <= s.y && s.x <= s.z ? 'x' : s.y <= s.z ? 'y' : 'z'; };
 const union = (L) => { const b = new THREE.Box3(); for (const l of L) b.union(l.box); return b; };
-const nice = (n) => { n = (n || '').trim(); return n && n === n.toUpperCase() ? n[0] + n.slice(1).toLowerCase() : n; };
+const nice = (n) => { n = (n || '').trim(); return n && n === n.toUpperCase() ? n[0] + n.slice(1).toLowerCase() : n && n[0].toUpperCase() + n.slice(1); };
 
 /** Xona ichidagi bloklar: bir nechta mustaqil shkafdan iborat guruh ichiga kiriladi */
 function units(root) {
@@ -83,7 +83,7 @@ export function makePlan(x) {
     const P = U.L.filter((l) => l.t === 'p' && !l.hwIn), f = facing(U.L), core = P.filter((l) => !l.fac); if (!P.length) continue;
     U.f = f; U.r = new V().crossVectors(UP, f); U.d = f.x ? 'x' : 'z'; U.w = f.x ? 'z' : 'x'; U.b = union(core.length ? core : P); U.s = U.b.getSize(new V()); U.all = union(P); U.i = blocks.length;
     U.hz = core.filter((l) => thin(l.box) === 'y' && l.box.getSize(new V())[U.w] > U.s[U.w] * .6 && l.box.getSize(new V())[U.d] > U.s[U.d] * .45).sort((a, b) => a.box.min.y - b.box.min.y);
-    U.name = x.title(U.n); used.set(U.name, (used.get(U.name) || 0) + 1); if (used.get(U.name) > 1) U.name += ` (${used.get(U.name)})`;
+    U.name = x.title(U.n); if (/^[\d.,\s]+$/.test(U.name)) U.name = `«${U.name.trim()}»`; used.set(U.name, (used.get(U.name) || 0) + 1); if (used.get(U.name) > 1) U.name += ` (${used.get(U.name)})`;
     blocks.push(U); U.at = steps.length; const my = [], drawers = new Map();
     for (const l of P) {
       let g = null; if (!l.fac) { for (let n = l.up; n && n !== U.n; n = n.up) if (BX.test(n.n)) { g = n; break; } if (!g && l.chain.length && l.chain[0].an === 8) g = l.chain[0]; }
