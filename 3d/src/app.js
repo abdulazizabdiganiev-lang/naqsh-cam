@@ -203,7 +203,7 @@ function start(h, data) {
       n.small = n.fake || n.t === 'f' && n.box.getSize(new V()).length() < 70;
       n.big = n.box.getSize(new V()).length() > 250;
       for (const o of n.h || []) { o.f = (n.n || '').split(/[\r\n]/)[0]; holes.push(o); }
-      n.edgePos = () => g.e.attributes.position.array; n.plain = Math.abs((n.b[3] - n.b[0]) * (n.b[4] - n.b[1])) > 0;
+      n.triPos = () => g.g.attributes.position.array; n.edgePos = () => g.e.attributes.position.array; n.plain = Math.abs((n.b[3] - n.b[0]) * (n.b[4] - n.b[1])) > 0;
     }
   })(root, null, false, false, []);
   hinges(); dots();

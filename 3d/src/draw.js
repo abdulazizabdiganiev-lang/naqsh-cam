@@ -1,5 +1,5 @@
 // Detal chizmasi: kontur, teshiklar, o'lchamlar, kromka
-import * as THREE from 'three';
+import { findCuts } from './cuts.js';
 const NS = 'http://www.w3.org/2000/svg', PAL = ['#c2410c', '#1d4ed8', '#0f766e', '#a21caf', '#a16207', '#be123c', '#0369a1', '#4d7c0f'];
 const $ = (i) => document.getElementById(i), f1 = (v) => String(Math.round(v * 10) / 10);
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
@@ -27,7 +27,12 @@ function prepare() {
     D.hs.push({ x, y, d: h.d, h: h.h, q: h.q, z: h.a.z - b[2], face, t: tk });
   }
   D.types = [...types.values()].sort((a, c) => c.d - a.d || c.h - a.h); D.types.forEach((t, i) => { t.c = PAL[i % PAL.length]; });
-  const n = (f) => D.hs.filter((h) => h.face === f).length; D.back = n('B') > n('A');
+  const seenC = new Map(), cp = ['#7c2d12', '#155e75', '#3f6212', '#6b21a8', '#9f1239'], g = findCuts(l.triPos(), b, D.hs); D.face = g.face;
+  D.cuts = g.cuts; for (const c of D.cuts) { const k = [c.name, c.size, c.extra, c.face].join('|'); if (!seenC.has(k)) seenC.set(k, { k, name: c.name, size: c.size, extra: c.extra, face: c.face, n: 0, c: cp[seenC.size % cp.length] }); seenC.get(k).n++; c.t = k; }
+  D.ctypes = [...seenC.values()];
+  if (D.mode == null) D.mode = 'h';
+  if (D.mode === 'h' && !D.hs.length && D.cuts.length) D.tab = 'r'; else D.tab = D.mode;
+  const n = (f) => D.hs.filter((h) => h.face === f).length + D.cuts.filter((c) => c.face === f).length * 3; D.back = n('B') > n('A');
 }
 
 const FACE = { A: 'Old yuza', B: 'Orqa yuza', T: 'Teshib o\'tgan', E: 'Yon qirra' };
@@ -54,16 +59,26 @@ function render(again) {
   const add = (t, a, x) => s.appendChild(svg(t, a, x));
   const b = l.b, e = l.line.userData.flat || (l.line.userData.flat = l.edgePos());
   // kontur, kesiklar va pazlar
-  add('rect', { x: ox, y: oy, width: w, height: h, fill: l.plain ? '#f6ece0' : 'none' });
+  const ring = (p, open) => 'M' + p.map((q) => `${X(q[0]).toFixed(1)} ${Y(q[1]).toFixed(1)}`).join('L') + (open ? '' : 'Z');
+  if (D.face) add('path', { d: D.face.map((p) => ring(p)).join(''), 'fill-rule': 'evenodd', fill: '#f6ece0' });
+  else add('rect', { x: ox, y: oy, width: w, height: h, fill: '#f6ece0' });
   let d = ''; for (let i = 0; i < e.length; i += 6) { if (Math.hypot(e[i] - e[i + 3], e[i + 1] - e[i + 4]) < .05) continue; d += `M${X(e[i] - b[0]).toFixed(1)} ${Y(e[i + 1] - b[1]).toFixed(1)}L${X(e[i + 3] - b[0]).toFixed(1)} ${Y(e[i + 4] - b[1]).toFixed(1)}`; }
   add('path', { d, stroke: '#24403d', 'stroke-width': 1.4, fill: 'none', 'stroke-linecap': 'round' });
   // kromka
   const mats = [...new Set((l.e || []).map((q) => q[0] + '|' + q[1]))];
   for (const q of l.e || []) if (q.length >= 6) add('line', { x1: X(q[2] - b[0]), y1: Y(q[3] - b[1]), x2: X(q[4] - b[0]), y2: Y(q[5] - b[1]), stroke: ['#d97706', '#7c3aed', '#059669'][mats.indexOf(q[0] + '|' + q[1]) % 3], 'stroke-width': 5, opacity: .55 });
+  // o'yiq, kesik va pazlar
+  for (const c of D.cuts) {
+    const t = D.ctypes.find((z) => z.k === c.t), dim = D.tab === 'h' || D.pick && c.t !== D.pick, far = c.face === (D.back ? 'A' : 'B');
+    const q = add('path', { d: ring(c.poly, c.open), fill: c.open ? 'none' : t.c, 'fill-opacity': c.face === 'T' ? .06 : .2, stroke: t.c, 'stroke-width': D.tab === 'h' ? 1.4 : 2.4, opacity: D.tab === 'h' ? .45 : dim ? .2 : 1, ...(far ? { 'stroke-dasharray': '6 3' } : {}) });
+    const hit = add('path', { d: ring(c.poly, c.open), fill: 'none', stroke: 'transparent', 'stroke-width': 22, 'pointer-events': 'stroke' });
+    for (const z of [q, hit]) { z.style.cursor = 'pointer'; z.addEventListener('click', () => { D.pick = D.pick === c.t ? null : c.t; D.tab = D.mode = 'r'; render(); }); }
+  }
+  const cutPts = D.cuts.filter((c) => D.tab === 'r' && !D.pick || c.t === D.pick).filter((c) => !D.pick || c.t === D.pick).flatMap((c) => c.pts.map((q) => ({ x: q[0], y: q[1] })));
   // teshiklar
-  const on = D.hs.filter((q) => !D.pick || q.t === D.pick);
+  const on = D.tab === 'r' ? [] : D.hs.filter((q) => !D.pick || q.t === D.pick);
   for (const q of D.hs) {
-    const t = D.types.find((z) => z.k === q.t), dim = D.pick && q.t !== D.pick, far = q.face === (D.back ? 'A' : 'B');
+    const t = D.types.find((z) => z.k === q.t), dim = D.tab === 'r' || D.pick && q.t !== D.pick, far = q.face === (D.back ? 'A' : 'B');
     const a = { stroke: t.c, 'stroke-width': 1.5, fill: far ? 'none' : t.c, 'fill-opacity': .35, opacity: dim ? .2 : 1, ...(far ? { 'stroke-dasharray': '3 2' } : {}) };
     let g;
     if (q.face === 'E') {
@@ -72,19 +87,19 @@ function render(again) {
       g = add('rect', { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(3, Math.abs(xs[1] - xs[0])), height: Math.max(3, Math.abs(ys[1] - ys[0])), ...a });
     } else g = add('circle', { cx: X(q.x), cy: Y(q.y), r: Math.max(2.5, q.d / 2 * k), ...a });
     const hit = add('circle', { cx: X(q.x), cy: Y(q.y), r: Math.max(16, q.d / 2 * k), fill: 'transparent' });
-    hit.style.cursor = 'pointer'; hit.addEventListener('click', () => { D.pick = D.pick === q.t ? null : q.t; render(); });
+    hit.style.cursor = 'pointer'; hit.addEventListener('click', () => { D.pick = D.pick === q.t ? null : q.t; D.tab = D.mode = 'h'; render(); });
   }
   // sanoq boshi: 0 chap-past, 1 chap-tepa, 2 o'ng-tepa, 3 o'ng-past (ko'rinib turgan tomonda)
   const right = D.origin >= 2, top = D.origin === 1 || D.origin === 2;
   const val = (q) => { const vx = D.back ? W - q.x : q.x; return [right ? W - vx : vx, top ? H - q.y : q.y]; };
   D.val = val;
-  const uniq = (i) => [...new Set(on.map((q) => f1(val(q)[i])))].map(Number).filter((v) => v > .05).sort((a, c) => a - c);
+  const full = [W, H], uniq = (i) => [...new Set([...on.map((q) => f1(val(q)[i])), ...cutPts.map((q) => f1(val(q)[i])).filter((v) => Math.abs(v - full[i]) > .15)])].map(Number).filter((v) => v > .05).sort((a, c) => a - c);
   const ink = { stroke: '#7d908d', 'stroke-width': .8 }, tx = { 'font-size': 12.5, fill: '#1c2b2a' };
   const SX = (v) => ox + (right ? W - v : v) * k, SY = (v) => (top ? oy + v * k : oy + h - v * k);
   const axis = (vals, S, hor) => {
     if (!vals.length) return;
     const all = [0, ...vals], max = hor ? 26 : 24;
-    if (all.length > max) { add('text', { x: hor ? ox + w / 2 : 4, y: hor ? 14 : oy - 8, ...tx, fill: '#8a3a12', 'text-anchor': hor ? 'middle' : 'start' }, hor ? "O'lchamlar ko'p: teshik turini tanlang" : ''); return; }
+    if (all.length > max) { add('text', { x: hor ? ox + w / 2 : 4, y: hor ? 14 : oy - 8, ...tx, fill: '#8a3a12', 'text-anchor': hor ? 'middle' : 'start' }, hor ? "O'lchamlar ko'p: pastdan turini tanlang" : ''); return; }
     const marks = D.chain ? vals.map((v, i) => [(v + all[i]) / 2, v - all[i]]) : all.map((v) => [v, v]);
     marks.sort((a, c) => S(a[0]) - S(c[0]));
     const pos = marks.map((m) => S(m[0])), lab = spread(pos, 14), base = hor ? oy - 10 : ox - 10;
@@ -118,8 +133,21 @@ function panel(mats) {
   p.append(r2);
   if (l.mat) p.append(el('div', 'mut ln2', l.mat));
   if (l.e) { const c = {}; for (const q of l.e) { const n = q[0] + '|' + q[1]; c[n] = (c[n] || 0) + 1; } mats.forEach((m, j) => { const r = el('div', 'hr'), dot = el('i', 'bar'); dot.style.background = ['#d97706', '#7c3aed', '#059669'][j % 3]; const [n, th] = m.split('|'); r.append(dot, el('b', '', 'Kromka'), el('span', 'mut', `${n} ${th} mm`), el('em', '', `${c[m]} tomon`)); p.append(r); }); }
-  if (!D.types.length) p.append(el('div', 'mut ln2', 'Bu detalda teshik yo\'q.'));
-  for (const z of D.types) {
+  const tabs = el('div', 'seg tabs');
+  for (const [k, n] of [['h', `Teshiklar (${D.hs.length})`], ['r', `Rover (${D.cuts.length})`]]) { const e = el('button', '', n); e.setAttribute('aria-pressed', D.tab === k); e.onclick = () => { D.tab = D.mode = k; D.pick = null; render(); }; tabs.append(e); }
+  p.append(tabs);
+  if (D.tab === 'r' && !D.cuts.length) p.append(el('div', 'mut ln2', "Bu detalda rover ishi yo'q: o'yiq, kesik yoki paz topilmadi."));
+  if (D.tab === 'r') for (const z of D.ctypes) {
+    const r = el('button', 'hr'), dot = el('i', 'sq'); dot.style.background = z.c; r.setAttribute('aria-pressed', D.pick === z.k);
+    r.append(dot, el('b', '', z.name), el('span', 'mut', `${z.size}${z.size[0] === 'R' || z.size[0] === 'Ø' ? '' : ' mm'}${z.extra ? ' · ' + z.extra : ''}${z.face === 'A' ? ' · Old yuza' : z.face === 'B' ? ' · Orqa yuza' : ''}`), el('em', '', z.n + ' ta'));
+    r.onclick = () => { D.pick = D.pick === z.k ? null : z.k; render(); }; p.append(r);
+    if (D.pick === z.k) D.cuts.filter((c) => c.t === z.k).forEach((c, j) => {
+      const a = D.val({ x: c.box[0], y: c.box[1] }), b = D.val({ x: c.box[2], y: c.box[3] }), m = (i) => `${f1(Math.min(a[i], b[i]))} dan ${f1(Math.max(a[i], b[i]))} gacha`;
+      p.append(el('div', 'hc', `${j + 1}.   X ${m(0)}\n      Y ${m(1)}`));
+    });
+  }
+  if (D.tab === 'h' && !D.types.length) p.append(el('div', 'mut ln2', 'Bu detalda teshik yo\'q.'));
+  if (D.tab === 'h') for (const z of D.types) {
     const r = el('button', 'hr'), dot = el('i'); dot.style.background = z.c; r.setAttribute('aria-pressed', D.pick === z.k);
     r.append(dot, el('b', '', `Ø${z.d}×${z.h}`), el('span', 'mut', FACE[z.face] + (z.d >= 26 && z.d <= 40 ? ' · Petlya' : z.name ? ' · ' + z.name : '')), el('em', '', z.n + ' ta'));
     r.onclick = () => { D.pick = D.pick === z.k ? null : z.k; render(); }; p.append(r);
