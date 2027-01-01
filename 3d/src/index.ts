@@ -73,10 +73,13 @@ async function readHead(data: Uint8Array) {
 async function save(member: Member, data: Uint8Array) {
   let head;
   try { head = await readHead(data); } catch { return { ok: false, error: "fayl formati noto'g'ri" }; }
+  const day = new Date(Date.now() - 864e5).toISOString();
+  const recent = await db(`n3d_models?chat_id=eq.${member.chat_id}&created_at=gte.${day}&select=id&limit=200`);
+  if (recent.length >= 200) return { ok: false, error: "bir kunlik chegara (200 ta model) tugadi" };
   const id = rnd(20);
   const up = await fetch(`${SB}/storage/v1/object/${BUCKET}/${id}.n3d`, {
     method: "POST",
-    headers: { apikey: SRK, authorization: `Bearer ${SRK}`, "content-type": "application/octet-stream", "cache-control": "max-age=31536000" },
+    headers: { apikey: SRK, authorization: `Bearer ${SRK}`, "content-type": "application/octet-stream", "cache-control": "max-age=3600" },
     body: data,
   });
   if (!up.ok) { console.error("storage", up.status, await up.text()); return { ok: false, error: "saqlashda xato" }; }
@@ -136,6 +139,10 @@ async function update(u: any) {
     const d = String(cb.data ?? "");
     if (d === "script") return sendScript(m);
     if (d === "list") return list(m);
+    if (d === "newkey") {
+      const [n]: Member[] = await db(`n3d_members?chat_id=eq.${m.chat_id}`, "PATCH", { key: rnd(32) });
+      return sendScript(n);
+    }
     const [op, id] = d.split(":");
     if (!/^[a-z0-9]{20}$/.test(id ?? "")) return;
     const [row]: Model[] = await db(`n3d_models?id=eq.${id}&chat_id=eq.${m.chat_id}`);
@@ -166,6 +173,10 @@ async function update(u: any) {
   const [cmd, arg] = String(msg.text ?? "").trim().split(/\s+/);
   if (cmd === "/skript") return sendScript(m);
   if (cmd === "/modellar") return list(m);
+  if (cmd === "/yangikalit") {
+    return say(m.chat_id, "Kalit almashtirilsinmi? Eski skript fayli ishlamay qoladi, yangisini kompyuterga qo'yasiz.",
+      [[{ text: "Ha, almashtirish", callback_data: "newkey" }]]);
+  }
   if (cmd === "/ruxsat" && m.is_owner) {
     if (!/^\d{4,15}$/.test(arg ?? "")) return say(m.chat_id, "Shunday yozing: /ruxsat 123456789");
     const had = await db(`n3d_members?chat_id=eq.${arg}`);

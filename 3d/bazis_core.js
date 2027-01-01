@@ -3,8 +3,8 @@
     var MAX_HARDWARE_TRI = 60000;
     var MAX_BYTES = 19 * 1024 * 1024;
     var meshes = [], meshIndex = {}, hardwareCache = {};
-    var stat = { parts: 0, blocks: 0, hidden: 0 };
-    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 7 };
+    var stat = { parts: 0, blocks: 0, hidden: 0, hf: 0 };
+    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 8 };
 
     function attempt(fn, def) {
         try { var v = fn(); return (v === undefined || v === null) ? def : v; } catch (e) { return def; }
@@ -220,12 +220,21 @@
         return o;
     }
 
+    // Yashirilgan shox ichida nechta mahkamlagich (teshigi chizmaga tushmaydi)
+    function countFast(obj, deep) {
+        if (is(obj, FastT)) return attempt(function () { return obj.Holes.Count; }, 0) > 0 ? 1 : 0;
+        if (deep > 12 || attempt(function () { return obj.List; }, false) !== true) return 0;
+        var n = 0, i;
+        for (i = 0; i < obj.Count; i++) n += countFast(obj.Objects ? obj.Objects[i] : obj[i], deep + 1);
+        return n;
+    }
+
     function walk(list) {
         var out = [], n = list.Count, i;
         for (i = 0; i < n; i++) {
             var obj = list.Objects ? list.Objects[i] : list[i];
             if (!obj) continue;
-            if (attempt(function () { return obj.Visible; }, true) === false) { stat.hidden++; continue; }
+            if (attempt(function () { return obj.Visible; }, true) === false) { stat.hidden++; stat.hf += attempt(function () { return countFast(obj, 0); }, 0); continue; }
             if (attempt(function () { return obj.List; }, false)) {
                 var kids = walk(obj);
                 if (!kids.length) continue;
@@ -316,11 +325,12 @@
         dbg.tex = tex.map(function (t) { return t.length; });
     })();
 
-    var text = ascii(JSON.stringify(head)) + '\n' + ascii(JSON.stringify({ q: 100, meshes: meshes, tree: tree, mats: mats, tex: tex, dbg: dbg }));
+    var text = ascii(JSON.stringify(head)) + '\n' + ascii(JSON.stringify({ q: 100, hf: stat.hf, meshes: meshes, tree: tree, mats: mats, tex: tex, dbg: dbg }));
     var data = attempt(function () { return require('zlib').gzipSync(Buffer.from(text, 'utf8')); }, null);
     var out = path.join(dir, 'nurafshon_model.n3d');
     fs.writeFileSync(out, data || text);
-    var note = stat.hidden ? '\nYashirilgan obyektlar yuborilmadi: ' + stat.hidden + ' ta.' : '';
+    var note = stat.hidden ? '\nYashirilgan obyektlar yuborilmadi: ' + stat.hidden + ' ta.' +
+        (stat.hf ? '\nDIQQAT: shulardan ' + stat.hf + ' tasi mahkamlagich, teshiklari chizmada chiqmaydi.' : '') : '';
 
     function manual(reason) {
         var to = attempt(function () { return system.askFileNameSave('n3d'); }, '');

@@ -5,8 +5,8 @@ const $ = (i) => document.getElementById(i), f1 = (v) => String(snap(v));
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 let D = null; // { leaf, list, holesOf, title, st }
 
-export function openDrawing(leaf, list, holesOf, title, onClose) {
-  D = { leaf, list, holesOf, title, onClose, chain: false, origin: 1, back: null, pick: null, zoom: 1, px: 0, py: 0 };
+export function openDrawing(leaf, list, holesOf, title, hf, onClose) {
+  D = { hf, leaf, list, holesOf, title, onClose, chain: false, origin: 1, back: null, pick: null, zoom: 1, px: 0, py: 0 };
   $('dw').hidden = false; prepare(); render();
 }
 export const drawingOpen = () => !!D;
@@ -17,7 +17,7 @@ function prepare() {
   D.W = W; D.H = H; D.zoom = 1; D.px = D.py = 0; D.pick = null; D.hs = [];
   for (const h of D.holesOf(l)) {
     const ax = Math.abs(h.q.z) > .9 ? 'z' : Math.abs(h.q.x) > .9 ? 'x' : Math.abs(h.q.y) > .9 ? 'y' : 'q';
-    const thru = ax === 'z' && h.h >= T - .5;
+    const thru = ax === 'z' && h.thru;
     const face = ax === 'z' ? (thru ? 'T' : h.q.z < 0 ? 'A' : 'B') : 'E';
     const x = h.a.x - b[0], y = h.a.y - b[1], k = [h.d, h.h, face, f1(x), f1(y), ax === 'z' ? '' : f1(h.a.z)].join();
     if (seen.has(k)) continue; seen.add(k);
@@ -27,7 +27,7 @@ function prepare() {
     D.hs.push({ x, y, d: h.d, h: h.h, q: h.q, z: h.a.z - b[2], face, t: tk });
   }
   D.types = [...types.values()].sort((a, c) => c.d - a.d || c.h - a.h); D.types.forEach((t, i) => { t.c = PAL[i % PAL.length]; });
-  const seenC = new Map(), cp = ['#7c2d12', '#155e75', '#3f6212', '#6b21a8', '#9f1239'], g = findCuts(l.triPos(), b, D.hs, l.ci); D.face = g.face;
+  const seenC = new Map(), cp = ['#7c2d12', '#155e75', '#3f6212', '#6b21a8', '#9f1239'], g = findCuts(l.triPos(), b, D.hs, l.ci, l.fine() ? .04 : .15); D.face = g.face;
   D.cuts = g.cuts; for (const c of D.cuts) { const k = [c.name, c.size, c.extra, c.face].join('|'); if (!seenC.has(k)) seenC.set(k, { k, name: c.name, size: c.size, extra: c.extra, face: c.face, n: 0, c: cp[seenC.size % cp.length] }); seenC.get(k).n++; c.t = k; }
   D.ctypes = [...seenC.values()];
   if (D.mode == null) D.mode = 'h';
@@ -55,7 +55,9 @@ function render(again) {
   const k = Math.min((bw - mL - mR) / W, (bh - mT - mB) / H) * D.zoom, w = W * k, h = H * k;
   const ox = mL + (bw - mL - mR - w) / 2 + D.px, oy = mT + (bh - mT - mB - h) / 2 + D.py;
   s.setAttribute('viewBox', `0 0 ${bw} ${bh}`);
-  const X = (x) => ox + (D.back ? W - x : x) * k, Y = (y) => oy + (H - y) * k;
+  D.flip = D.back !== !!l.mirror; // ko'zgudek nusxa detal teskari tomondan ko'rinadi
+  D.view = { bw, bh, mL, mR, mT, mB, ox, oy };
+  const X = (x) => ox + (D.flip ? W - x : x) * k, Y = (y) => oy + (H - y) * k;
   const add = (t, a, x) => s.appendChild(svg(t, a, x));
   const b = l.b, e = l.line.userData.flat || (l.line.userData.flat = l.edgePos());
   // kontur, kesiklar va pazlar
@@ -91,15 +93,18 @@ function render(again) {
   }
   // sanoq boshi: 0 chap-past, 1 chap-tepa, 2 o'ng-tepa, 3 o'ng-past (ko'rinib turgan tomonda)
   const right = D.origin >= 2, top = D.origin === 1 || D.origin === 2;
-  const val = (q) => { const vx = D.back ? W - q.x : q.x; return [right ? W - vx : vx, top ? H - q.y : q.y]; };
+  const val = (q) => { const vx = D.flip ? W - q.x : q.x; return [right ? W - vx : vx, top ? H - q.y : q.y]; };
   D.val = val;
   const full = [W, H], uniq = (i) => [...new Set([...on.map((q) => f1(val(q)[i])), ...cutPts.map((q) => f1(val(q)[i])).filter((v) => Math.abs(v - full[i]) > .15)])].map(Number).filter((v) => v > .05).sort((a, c) => a - c);
   const ink = { stroke: '#7d908d', 'stroke-width': .8 }, tx = { 'font-size': 12.5, fill: '#1c2b2a' };
   const SX = (v) => ox + (right ? W - v : v) * k, SY = (v) => (top ? oy + v * k : oy + h - v * k);
+  const notes = [];
   const axis = (vals, S, hor) => {
     if (!vals.length) return;
-    const all = [0, ...vals], max = hor ? 26 : 24;
-    if (all.length > max) { add('text', { x: hor ? ox + w / 2 : 4, y: hor ? 14 : oy - 8, ...tx, fill: '#8a3a12', 'text-anchor': hor ? 'middle' : 'start' }, hor ? "O'lchamlar ko'p: pastdan turini tanlang" : ''); return; }
+    const step = vals.length > 6 ? vals[1] - vals[0] : 0; // bir xil qadamli qator: birinchisi, oxirgisi va qadami
+    if (step && vals.every((v, i) => !i || Math.abs(v - vals[i - 1] - step) < .15)) { notes.push(`${hor ? 'X' : 'Y'}: ${vals.length} qator, qadami ${f1(step)}`); vals = [vals[0], vals[1], vals[vals.length - 1]]; }
+    const all = [0, ...vals], max = Math.max(8, Math.floor((hor ? bw - 30 : bh - 60) / 14));
+    if (all.length > max) { notes.push(`${hor ? 'X' : 'Y'} o'lchamlari ko'p: ${D.pick ? "aniq joylari pastdagi ro'yxatda" : 'pastdan turini tanlang'}`); return; }
     const marks = D.chain ? vals.map((v, i) => [(v + all[i]) / 2, v - all[i]]) : all.map((v) => [v, v]);
     marks.sort((a, c) => S(a[0]) - S(c[0]));
     const pos = marks.map((m) => S(m[0])), lab = spread(pos, 14), base = hor ? oy - 10 : ox - 10;
@@ -111,6 +116,7 @@ function render(again) {
     });
   };
   axis(uniq(0), SX, true); axis(uniq(1), SY, false);
+  notes.forEach((t, i) => add('text', { x: bw - 10, y: 24 + i * 17, 'font-size': 12.5, fill: '#8a3a12', 'text-anchor': 'end' }, t));
   // umumiy o'lchamlar
   const g = { stroke: '#0f766e', 'stroke-width': 1.3 }, bt = { 'font-size': 15, 'font-weight': 700, fill: '#0b5750', 'text-anchor': 'middle' };
   add('path', { d: `M${ox} ${oy + h + 14}H${ox + w}M${ox} ${oy + h + 9}v10M${ox + w} ${oy + h + 9}v10M${ox + w + 14} ${oy}V${oy + h}M${ox + w + 9} ${oy}h10M${ox + w + 9} ${oy + h}h10`, fill: 'none', ...g });
@@ -128,7 +134,7 @@ function panel(mats) {
   r1.append(btn('‹', () => go(-1), { l: 'Oldingi detal' }), t, btn('›', () => go(1), { l: 'Keyingi detal' })); p.append(r1);
   const r2 = el('div', 'row wr'), seg = el('div', 'seg');
   for (const [n, v] of [['Bazadan', false], ['Zanjir', true]]) { const e = el('button', '', n); e.setAttribute('aria-pressed', D.chain === v); e.onclick = () => { D.chain = v; render(); }; seg.append(e); }
-  r2.append(seg, btn('0 burchagi', () => { D.origin = (D.origin + 1) % 4; render(); }, { l: "Sanoq boshini boshqa burchakka ko'chirish" }), btn(D.back ? 'Orqa yuza' : 'Old yuza', () => { D.back = !D.back; render(); }, { l: 'Detalni ag\'darish' }),
+  r2.append(seg, btn('0 burchagi', () => { D.origin = (D.origin + 1) % 4; render(); }, { l: "Sanoq boshini boshqa burchakka ko'chirish" }), btn(D.back ? "Ag'darish: orqa yuza" : "Ag'darish: old yuza", () => { D.back = !D.back; render(); }, { l: 'Detalni ag\'darish' }),
     btn('+', () => zoomBy(1.4), { l: 'Kattalashtirish' }), btn('−', () => zoomBy(1 / 1.4), { l: 'Kichraytirish' }), btn('Butun', () => { D.zoom = 1; D.px = D.py = 0; render(); }));
   p.append(r2);
   if (l.mat) p.append(el('div', 'mut ln2', l.mat));
@@ -136,6 +142,8 @@ function panel(mats) {
   const tabs = el('div', 'seg tabs');
   for (const [k, n] of [['h', `Teshiklar (${D.hs.length})`], ['r', `Rover (${D.cuts.length})`]]) { const e = el('button', '', n); e.setAttribute('aria-pressed', D.tab === k); e.onclick = () => { D.tab = D.mode = k; D.pick = null; render(); }; tabs.append(e); }
   p.append(tabs);
+  if (D.tab === 'h' && D.hf) p.append(el('div', 'mut ln2 warn', `Diqqat: Bazis'da ${D.hf} ta mahkamlagich yashirilgan edi, ularning teshigi chizmada yo'q.`));
+  if (l.mirror) p.append(el('div', 'mut ln2', "Ko'zgudek nusxa detal: haqiqiy ko'rinishida chizilgan."));
   if (D.tab === 'r' && !D.cuts.length) p.append(el('div', 'mut ln2', "Bu detalda rover ishi yo'q: o'yiq, kesik yoki paz topilmadi."));
   if (D.tab === 'r') for (const z of D.ctypes) {
     const r = el('button', 'hr'), dot = el('i', 'sq'); dot.style.background = z.c; r.setAttribute('aria-pressed', D.pick === z.k);
@@ -151,11 +159,15 @@ function panel(mats) {
     const r = el('button', 'hr'), dot = el('i'); dot.style.background = z.c; r.setAttribute('aria-pressed', D.pick === z.k);
     r.append(dot, el('b', '', `Ø${z.d}×${z.h}`), el('span', 'mut', FACE[z.face] + (z.d >= 26 && z.d <= 40 ? ' · Petlya' : z.name ? ' · ' + z.name : '')), el('em', '', z.n + ' ta'));
     r.onclick = () => { D.pick = D.pick === z.k ? null : z.k; render(); }; p.append(r);
-    if (D.pick === z.k) D.hs.filter((q) => q.t === z.k).map((q) => [...D.val(q), q]).sort((a, c) => a[0] - c[0] || a[1] - c[1]).forEach(([x, y, q], j) => p.append(el('div', 'hc', `${j + 1}.   X ${f1(x)}   Y ${f1(y)}` + (q.face === 'E' ? `   Z ${f1(q.z)}` : ''))));
+    if (D.pick === z.k) D.hs.filter((q) => q.t === z.k).map((q) => [...D.val(q), q]).sort((a, c) => a[0] - c[0] || a[1] - c[1]).forEach(([x, y, q], j) => p.append(el('div', 'hc', `${j + 1}.   X ${f1(x)}   Y ${f1(y)}` + (q.face === 'E' ? `   old yuzadan ${f1(l.b[5] - l.b[2] - q.z)}` : ''))));
   }
   p.scrollTop = keep;
 }
-function zoomBy(f) { D.zoom = Math.min(30, Math.max(.6, D.zoom * f)); D.px *= f; D.py *= f; render(); }
+function zoomBy(f, cx, cy) { // barmoq (yoki sichqoncha) ostidagi nuqta joyida qoladi
+  const z = Math.min(30, Math.max(.6, D.zoom * f)), v = D.view; f = z / D.zoom; if (cx == null) { cx = v.bw / 2; cy = v.bh / 2; }
+  const k = Math.min((v.bw - v.mL - v.mR) / D.W, (v.bh - v.mT - v.mB) / D.H) * z;
+  D.px = cx - (cx - v.ox) * f - v.mL - (v.bw - v.mL - v.mR - D.W * k) / 2; D.py = cy - (cy - v.oy) * f - v.mT - (v.bh - v.mT - v.mB - D.H * k) / 2; D.zoom = z; render();
+}
 
 export function initDrawing() {
   const s = $('dws'), pt = new Map(); let gap = 0;
@@ -164,9 +176,9 @@ export function initDrawing() {
     const p = pt.get(e.pointerId); if (!p || !D) return; const dx = e.clientX - p[0], dy = e.clientY - p[1];
     if (pt.size === 1 && Math.hypot(dx, dy) < 4) return;
     pt.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pt.size === 1) { D.px += dx; D.py += dy; render(); } else { const [a, b] = [...pt.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoomBy(g / gap); gap = g; }
+    if (pt.size === 1) { D.px += dx; D.py += dy; render(); } else { const [a, b] = [...pt.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) { const r = s.getBoundingClientRect(); zoomBy(g / gap, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); } gap = g; }
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { pt.delete(e.pointerId); gap = 0; });
-  s.addEventListener('wheel', (e) => { e.preventDefault(); if (D) zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+  s.addEventListener('wheel', (e) => { e.preventDefault(); if (D) zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.offsetX, e.offsetY); }, { passive: false });
   addEventListener('resize', () => D && render());
 }

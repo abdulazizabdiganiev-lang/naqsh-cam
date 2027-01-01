@@ -171,7 +171,7 @@ function start(h, data) {
   ctl.enableDamping = false; ctl.zoomToCursor = true; ctl.addEventListener('change', draw); scene.add(marks);
 
   // Bazis'ning yordamchi obyektlari (gabarit ramkasi va h.k.) mebel emas
-  real.q = data.q || 10; real.mats = data.mats || []; real.tex = data.tex || [];
+  real.hf = data.hf || 0; real.q = data.q || 10; real.mats = data.mats || []; real.tex = data.tex || [];
   const keep = (n) => !/^~\$\$\$/.test(n.mat || '') && !/^габаритная рамка$/i.test(n.n || '');
   // Blok ichida yagona blok bo'lsa, ortiqcha qavat qoldirmaymiz. Ichida panel yo'q blok = furnitura.
   const clean = (L) => L.filter((n) => {
@@ -204,7 +204,7 @@ function start(h, data) {
       n.small = n.fake || n.t === 'f' && n.box.getSize(new V()).length() < 70;
       n.big = n.box.getSize(new V()).length() > 250;
       for (const o of n.h || []) { o.f = (n.n || '').split(/[\r\n]/)[0]; holes.push(o); }
-      n.triPos = () => g.g.attributes.position.array; n.edgePos = () => g.e.attributes.position.array; n.plain = Math.abs((n.b[3] - n.b[0]) * (n.b[4] - n.b[1])) > 0;
+      n.mirror = n.M.determinant() < 0; n.fine = () => real.q >= 100; n.triPos = () => g.g.attributes.position.array; n.edgePos = () => g.e.attributes.position.array; n.plain = Math.abs((n.b[3] - n.b[0]) * (n.b[4] - n.b[1])) > 0;
     }
   })(root, null, false, false, []);
   hinges(); dots();
@@ -225,7 +225,11 @@ function info(h, data) {
   const out = [JSON.stringify(h), `leaves=${leaves.length} fac=${leaves.filter((l) => l.fac).length} anims=${anims.length} ` + JSON.stringify(anims.map((a) => a.an))], dia = {};
   for (const o of holes) dia[`${o[6]}x${o[7]}`] = (dia[`${o[6]}x${o[7]}`] || 0) + 1;
   out.push('DBG v' + (data.dbg && data.dbg.v));
-  const c = {}; for (const l of leaves) if (l.t === 'p') for (const x of findCuts(l.triPos(), l.b, [], l.ci).cuts) { const k = `${l.n} ${dims(l)}: ${x.name} ${x.face} ${x.size} ${x.extra}`; c[k] = (c[k] || 0) + 1; }
+  const c = {}; for (const l of leaves) if (l.t === 'p') for (const x of findCuts(l.triPos(), l.b, [], l.ci, real.q >= 100 ? .04 : .15).cuts) { const k = `${l.n} ${dims(l)}: ${x.name} ${x.face} ${x.size} ${x.extra}`; c[k] = (c[k] || 0) + 1; }
+  const th = {}, pan = leaves.filter((l) => l.t === 'p'); let cl = 0, fl = 0;
+  for (const l of pan) for (const h of panelHoles(l)) { const z = Math.abs(h.q.z) > .9, k = `${h.d}x${h.h}|${z ? (h.thru ? 'T' : h.q.z < 0 ? 'A' : 'B') : 'E'}`; th[k] = (th[k] || 0) + 1; }
+  for (const l of pan) { const inv = l.M.clone().invert(); for (const h of holes) { const x = clipHole(new V(h[0], h[1], h[2]).applyMatrix4(inv).toArray(), new V(h[3], h[4], h[5]).transformDirection(inv).toArray(), h[7], l.b); if (x) { if (x.flip) fl++; if (x.len !== h[7]) cl++; } } }
+  out.push(`mirror=${pan.filter((l) => l.mirror).length} qisqargan=${cl} teskari=${fl} hf=${real.hf} ` + JSON.stringify(th));
   out.push(...Object.entries(c).map(([k, n]) => `${n}x ${k}`));
   const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
 }
@@ -449,7 +453,7 @@ function up() { if (S.at === root) return; const n = S.at; S.at = n.up; S.sel = 
 addEventListener('popstate', () => drawingOpen() ? closeDrawing() : up());
 function draw2d(n) {
   const list = S.at.leaves.filter((l) => l.t === 'p' && !l.hwIn);
-  history.pushState({ n3d: 2 }, ''); openDrawing(n, list, panelHoles, title, (l) => { S.sel = l; S.block = false; S.hidden = S.hidden.filter((h) => !inside(l, h)); if (l.fac) S.fac = false; refresh(); });
+  history.pushState({ n3d: 2 }, ''); openDrawing(n, list, panelHoles, title, real.hf, (l) => { S.sel = l; S.block = false; S.hidden = S.hidden.filter((h) => !inside(l, h)); if (l.fac) S.fac = false; refresh(); });
 }
 initDrawing(); $('dwx').onclick = () => history.back();
 addEventListener('hashchange', () => location.reload());
@@ -477,13 +481,24 @@ addEventListener('pointerup', (e) => {
 
 /* ---------- pastki oyna ---------- */
 const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+/** Teshikning shu panel ichidagi qismi: og'zi qayerda (at), chuqurligi (len), teshib o'tganmi (thru) */
+export function clipHole(A, Q, h, b) {
+  let t0 = -Infinity, t1 = Infinity;
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(Q[k]) < 1e-3) { if (A[k] < b[k] - .05 || A[k] > b[k + 3] + .05) return null; continue; }
+    const u = (b[k] - A[k]) / Q[k], v = (b[k + 3] - A[k]) / Q[k]; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+  }
+  const lo = Math.max(0, t0), hi = Math.min(h, t1), len = hi - lo; if (!(len > Math.min(.5, h * .5))) return null;
+  const s = lo - t0 < .35, e = t1 - hi < .35, flip = !s && (e || t1 - hi < lo - t0); // oxiri ochiq bo'lsa, og'zi o'sha tomonda
+  return { at: flip ? hi : lo, len: Math.abs(len - h) < .16 ? h : Math.round(len * 10) / 10, flip, thru: s && e };
+}
 function panelHoles(l) {
   const inv = l.M.clone().invert(), b = l.b, out = [];
   for (const h of holes) {
     const d = new V(h[3], h[4], h[5]), a = new V(h[0], h[1], h[2]).applyMatrix4(inv), q = d.clone().transformDirection(inv);
-    const c = a.clone().addScaledVector(q, h[7] / 2);
-    const ok = [c, a.clone().addScaledVector(q, 1), a.clone().addScaledVector(q, h[7] - 1)].some((p) => p.x > b[0] && p.x < b[3] && p.y > b[1] && p.y < b[4] && p.z > b[2] && p.z < b[5]);
-    if (ok) out.push({ d: h[6], h: h[7], a, q, f: h.f });
+    const c = clipHole(a.toArray(), q.toArray(), h[7], b); if (!c) continue;
+    const s = c.flip ? -1 : 1; // og'zi doim a nuqtada, yo'nalishi panel ichiga
+    out.push({ d: h[6], h: c.len, a: a.addScaledVector(q, c.at), q: q.multiplyScalar(s), f: h.f, thru: c.thru });
   }
   return out;
 }
