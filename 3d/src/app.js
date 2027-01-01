@@ -58,19 +58,39 @@ function grain(color) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-const mats = new Map(), texs = new Map();
+const mats = new Map(), texs = new Map(), real = { mats: [], tex: [] };
 const OFF = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide };
-function material(leaf) {
+const TINT = new THREE.Color('#f59e0b');
+function pair(color, map, opacity) {
+  const o = { map: map || null, ...OFF, ...(opacity ? { transparent: true, opacity, depthWrite: false } : {}) }, c = new THREE.Color(map ? '#fff' : color);
+  return { n: new THREE.MeshLambertMaterial({ color: c, ...o }), s: new THREE.MeshLambertMaterial({ color: c.clone().lerp(TINT, map ? .4 : .3), ...o }) };
+}
+function photo(i) {
+  const url = real.tex[i]; if (!url) return null;
+  if (!texs.has(i)) {
+    const t = new THREE.Texture(), im = new Image(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    im.onload = () => { t.image = im; t.needsUpdate = true; draw(); }; im.src = url; texs.set(i, t);
+  }
+  return texs.get(i);
+}
+function guess(leaf) { // Bazis rangi kelmagan eski modellar uchun nomiga qarab
   const name = leaf.t === 'f' ? '\0hw' : (leaf.mat || leaf.n || '');
   if (!mats.has(name)) {
     const [c, w] = leaf.t === 'f' ? ['#8b9198', 0] : tone(name);
     if (w && !texs.has(c)) texs.set(c, grain(c));
-    mats.set(name, {
-      n: new THREE.MeshLambertMaterial({ color: w ? '#fff' : c, map: w ? texs.get(c) : null, ...OFF }),
-      s: new THREE.MeshLambertMaterial({ color: w ? '#ffd9a8' : new THREE.Color(c).lerp(new THREE.Color('#f59e0b'), .3), map: w ? texs.get(c) : null, ...OFF }),
-    });
+    mats.set(name, pair(c, w ? texs.get(c) : null));
   }
   return mats.get(name);
+}
+function material(leaf) {
+  if (leaf.look) return leaf.look;
+  const one = (i) => {
+    const m = real.mats[i]; if (!m || (!m.c && !real.tex[m.x])) return guess(leaf);
+    if (!mats.has(i)) mats.set(i, pair(m.c || '#ccc', photo(m.x), m.o));
+    return mats.get(i);
+  };
+  const L = (leaf.gm && leaf.gm.length ? leaf.gm : [-1]).map(one);
+  return leaf.look = L.length === 1 ? L[0] : { n: L.map((x) => x.n), s: L.map((x) => x.s) };
 }
 const GHOST = new THREE.MeshLambertMaterial({ color: '#c3cccf', transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
 const LINE = new THREE.LineBasicMaterial({ color: '#33403f' });
@@ -81,9 +101,11 @@ const LINE_G = new THREE.LineBasicMaterial({ color: '#7c8a8c', transparent: true
 const geos = new Map();
 function geometry(meshes, leaf) {
   const vert = leaf.tx === 2 || (!leaf.tx && leaf.b[4] - leaf.b[1] > leaf.b[3] - leaf.b[0]);
-  const key = leaf.g + (vert ? 'v' : 'h');
+  const q = leaf.uv, per = (a, b) => { const l = Math.hypot(a, b); return l > 5e-5 && l < .03; };
+  const G = real.mats.length ? (q && per(q[0], q[1]) && per(q[2], q[3]) ? q : vert ? [.001, 0, 0, .001] : [0, .001, .001, 0]) : null;
+  const key = leaf.g + (G ? G.join() : vert ? 'v' : 'h');
   if (geos.has(key)) return geos.get(key);
-  const [p, ix] = meshes[leaf.g], n = ix.length, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const [p, ix, st] = meshes[leaf.g], n = ix.length, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p[ix[i] * 3 + k] / 10;
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
@@ -91,10 +113,15 @@ function geometry(meshes, leaf) {
   for (let i = 0; i < n; i++) {
     const a = [Math.abs(nr[i * 3]), Math.abs(nr[i * 3 + 1]), Math.abs(nr[i * 3 + 2])];
     const d = a[0] > a[1] ? (a[0] > a[2] ? 0 : 2) : (a[1] > a[2] ? 1 : 2);
+    if (G) {
+      const x = pos[i * 3 + (d === 0 ? 2 : 0)], y = pos[i * 3 + (d === 1 ? 2 : 1)];
+      uv[i * 2] = G[0] * x + G[1] * y; uv[i * 2 + 1] = G[2] * x + G[3] * y; continue;
+    }
     const u = d === L ? W : L, v = d === 2 ? W : (d === L ? 2 : 2);
     uv[i * 2] = pos[i * 3 + u] / 900; uv[i * 2 + 1] = pos[i * 3 + v] / 420;
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (st) st.forEach((s, i) => g.addGroup(s, (st[i + 1] ?? n) - s, i));
   const o = { g, e: new THREE.EdgesGeometry(g, 28) };
   geos.set(key, o);
   return o;
@@ -105,7 +132,7 @@ const FAC = /фасад|fasad|facade|двер|eshik|dver|door/i;
 const V = THREE.Vector3, UP = new V(0, 1, 0);
 let R, scene, cam, ctl, root, head;
 const leaves = [], holes = [], anims = [];
-const S = { at: null, sel: null, block: true, fac: false, hw: false, open: 0, hidden: [] };
+const S = { at: null, sel: null, block: true, fac: false, hw: false, hidden: [] };
 const marks = new THREE.Group();
 
 function start(h, data) {
@@ -117,11 +144,12 @@ function start(h, data) {
   ctl.enableDamping = false; ctl.addEventListener('change', draw); scene.add(marks);
 
   // Bazis'ning yordamchi obyektlari (gabarit ramkasi va h.k.) mebel emas
-  const real = (n) => !/^~\$\$\$/.test(n.mat || '') && !/^габаритная рамка$/i.test(n.n || '');
+  real.mats = data.mats || []; real.tex = data.tex || [];
+  const keep = (n) => !/^~\$\$\$/.test(n.mat || '') && !/^габаритная рамка$/i.test(n.n || '');
   // Blok ichida yagona blok bo'lsa, ortiqcha qavat qoldirmaymiz. Ichida panel yo'q blok = furnitura.
   const clean = (L) => L.filter((n) => {
     n.n = (n.n || '').split(/[\r\n]/)[0];
-    if (n.t !== 'g') return real(n);
+    if (n.t !== 'g') return keep(n);
     n.c = clean(n.c);
     while (n.c.length === 1 && n.c[0].t === 'g') { const k = n.c[0]; n.an = n.an || k.an; n.ang = n.ang || k.ang; n.c = k.c; }
     n.hw = !n.c.some((c) => c.t === 'p' || (c.t === 'g' && !c.hw));
@@ -151,7 +179,7 @@ function start(h, data) {
   })(root, null, false, false, []);
   hinges();
   anims.forEach(prepAnim);
-  if (location.hash.includes('&info')) return info(h);
+  if (location.hash.includes('&info')) return info(h, data);
   try { R = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); } catch { return fail("Bu brauzer 3D ni ko'rsata olmaydi. Chrome'da oching."); }
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
   ctl.connect(R.domElement);
@@ -163,12 +191,13 @@ function start(h, data) {
   addEventListener('resize', size); size(); refresh(); view('iso');
 }
 /** Tekshiruv rejimi (#id&info): model tuzilishini matn qilib ko'rsatadi */
-function info(h) {
+function info(h, data) {
   const out = [JSON.stringify(h), `leaves=${leaves.length} fac=${leaves.filter((l) => l.fac).length} anims=${anims.length} ` + JSON.stringify(anims.map((a) => a.an))], dia = {};
   for (const o of holes) dia[`${o[6]}x${o[7]}`] = (dia[`${o[6]}x${o[7]}`] || 0) + 1;
   (function f(L, d) {
     for (const n of L) if (!n.hwIn && d < 3) { out.push('  '.repeat(d) + `${n.t} ${title(n)} | ${dims(n)} | ${n.count || ''}`); if (n.c) f(n.c, d + 1); }
   })(root.c, 0);
+  out.push('DBG ' + JSON.stringify(data.dbg || null), 'MATS ' + JSON.stringify(data.mats || null), 'UV ' + leaves.filter((l) => l.uv).slice(0, 8).map((l) => l.n + l.uv).join(' ; '));
   out.push('HOLES ' + JSON.stringify(dia), 'NOCUP ' + leaves.filter((l) => l.fac && !l.chain.length).map((l) => dims(l)).join('; '));
   const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
 }
@@ -205,7 +234,10 @@ function hinges() {
     const m = { t: 'x', leaves: [l], up: top === l ? root : top, box: l.box, c: [] };
     const far = (f) => Math.max(...c.map(f));
     const d = [[far((p) => p[k] - b.min[k]), 'lo'], [far((p) => b.max[k] - p[k]), 'hi'], [far((p) => p.y - b.min.y), 4], [far((p) => b.max.y - p.y), 5]].sort((x, y) => x[0] - y[0])[0][1];
-    m.edge = d; l.chain = [m]; anims.push(m);
+    m.edge = d; anims.push(m);
+    const own = l.up.leaves.filter((q) => q !== l && q.t === 'f' && !q.chain.length); // petlyasi eshik bilan yuradi
+    m.leaves = l.up.leaves.filter((q) => q.t === 'p').length === 1 ? [l, ...own] : [l];
+    for (const q of m.leaves) q.chain = [m];
   }
   // Petlyasiz fasad orqasida tortma bo'lsa, ikkalasi birga suriladi
   const BX = /tandem|box|ящик|yashik|tortma/i, boxes = [];
@@ -239,22 +271,32 @@ function prepAnim(n) {
 }
 function pose() {
   for (const l of leaves) if (l.chain.length) {
-    const m = new THREE.Matrix4(); for (const a of l.chain) m.multiply(a.T(S.open));
+    const m = new THREE.Matrix4(); for (const a of l.chain) m.multiply(a.T(a.open || 0));
     l.mesh.matrix.copy(m.multiply(l.M)); l.mesh.matrixWorldNeedsUpdate = true;
   }
   draw();
 }
 let an = 0;
-function toggleOpen() {
-  const to = $('bP').getAttribute('aria-pressed') === 'true' ? 0 : 1, from = S.open, t0 = performance.now();
-  $('bP').setAttribute('aria-pressed', !!to); marks.clear(); cancelAnimationFrame(an);
-  const dur = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 550;
+/** Berilgan eshik va tortmalarni ochadi (to=1) yoki yopadi (to=0) */
+function swing(list, to) {
+  for (const a of list) a.to = to;
+  $('bP').setAttribute('aria-pressed', anims.every((a) => (a.to || 0) === 1));
+  const from = anims.map((a) => a.open || 0), t0 = performance.now(); marks.clear(); cancelAnimationFrame(an);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, dur = calm ? 1 : 650;
+  // To'lqin: chapdan o'ngga, pastdan tepaga birin-ketin
+  const at = (a) => { const c = a.leaves[0].box.getCenter(new V()); return c.x + c.z * .6 + c.y * .25; };
+  const pos = anims.map(at), on = list.map(at), lo = Math.min(...on), span = Math.max(...on) - lo;
+  const wave = calm || list.length < 2 ? 0 : Math.min(1800, 110 * list.length), late = anims.map((a, i) => list.includes(a) && span ? (pos[i] - lo) / span * wave : 0);
   (function f(t) {
-    const k = Math.min(1, Math.max(0, (t - t0) / dur)); S.open = from + (to - from) * (1 - (1 - k) ** 3); pose();
-    if (k < 1) an = requestAnimationFrame(f);
+    anims.forEach((a, i) => {
+      const k = Math.min(1, Math.max(0, (t - t0 - late[i]) / dur)), e = k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+      a.open = from[i] + ((a.to || 0) - from[i]) * e;
+    });
+    pose();
+    if (t - t0 < dur + wave) an = requestAnimationFrame(f); else sheet();
   })(t0);
 }
-
+const toggleOpen = () => swing(anims, $('bP').getAttribute('aria-pressed') === 'true' ? 0 : 1);
 /* ---------- ko'rinish ---------- */
 const shown = (l) => inside(l, S.at) && !(S.fac && l.fac) && !(l.small && !S.hw) && !S.hidden.some((h) => inside(l, h));
 function refresh() {
@@ -264,7 +306,7 @@ function refresh() {
     l.mesh.material = gh ? GHOST : on ? m.s : m.n; l.line.material = gh ? LINE_G : on ? LINE_S : LINE;
     l.line.visible = !(l.t === 'f' && l.small);
   }
-  marks.clear(); sheet();
+  sheet();
   $('mB').setAttribute('aria-pressed', S.block); $('mD').setAttribute('aria-pressed', !S.block); $('bF').setAttribute('aria-pressed', S.fac);
   $('crumb').hidden = S.at === root;
   const path = []; for (let n = S.at; n && n !== root; n = n.up) path.unshift(title(n));
@@ -332,7 +374,7 @@ function panelHoles(l) {
 }
 const MARK = new THREE.MeshBasicMaterial({ color: '#c2410c', depthTest: false, transparent: true, opacity: .85 });
 function sheet() {
-  const s = $('sheet'), n = S.sel; s.hidden = !n; s.textContent = ''; if (!n) return;
+  const s = $('sheet'), n = S.sel; s.hidden = !n; s.textContent = ''; marks.clear(); if (!n) return;
   const x = el('button', 'x', '×'); x.setAttribute('aria-label', 'Yopish'); x.onclick = () => { S.sel = null; refresh(); };
   s.append(x, el('h2', '', (n.a ? n.a + ' · ' : '') + title(n)), el('div', 'sz', dims(n)));
   const acts = el('div', 'acts');
@@ -357,6 +399,11 @@ function sheet() {
     }
     let b = n.up; while (b && b !== root && b.hw) b = b.up;
     if (b && b !== S.at && inside(b, S.at)) { const o = el('button', 'b', 'Blokini tanlash'); o.onclick = () => { S.sel = b; refresh(); }; acts.append(o); }
+  }
+  const mv = anims.filter((a) => n.t === 'g' ? n.leaves.some((l) => l.chain.includes(a)) : n.chain.includes(a));
+  if (mv.length) {
+    const open = mv.every((a) => a.to === 1), o = el('button', 'b', n.t === 'g' ? (open ? 'Eshigini yopish' : 'Eshigini ochish') : (open ? 'Yopish' : 'Ochish'));
+    o.onclick = () => { swing(mv, open ? 0 : 1); sheet(); }; acts.append(o);
   }
   const h = el('button', 'b', 'Yashirish'); h.onclick = () => { S.hidden.push(n); S.sel = null; refresh(); }; acts.append(h); s.append(acts);
 }

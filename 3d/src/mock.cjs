@@ -4,13 +4,14 @@ const V=(x,y,z)=>({x,y,z});
 class O{constructor(n){this.Name=n;this.ArtPos='';this.Visible=true;this.List=false;this.o=V(0,0,0);this.ax=[[1,0,0],[0,1,0],[0,0,1]];}
  NToGlobal(v){const a=this.ax;return V(...[0,1,2].map(i=>a[0][i]*v.x+a[1][i]*v.y+a[2][i]*v.z));}
  ToGlobal(v){const g=this.NToGlobal(v);return V(g.x+this.o.x,g.y+this.o.y,g.z+this.o.z);}}
+const TX={};function mt(n){return TX[n]=TX[n]||{MaterialName:n,DiffuseColor:/Белый/.test(n)?0xF0F4F8:/фасад/.test(n)?0xC8D8E4:0x7099C0,TransparentValue:0,PathAbsolute:()=>/Дуб/.test(n)?'/tmp/oak.png':''}}
 function tris(x0,y0,z0,x1,y1,z1){const p=[...Array(8)].map((_,i)=>V(i&1?x1:x0,i&2?y1:y0,i&4?z1:z0));const q=[0,2,1,1,2,3,4,5,6,5,7,6,0,1,4,1,5,4,2,6,3,3,6,7,0,4,2,2,4,6,1,3,5,3,7,5];
- const t=[];for(let i=0;i<36;i+=3)t.push({Vertex1:p[q[i]],Vertex2:p[q[i+1]],Vertex3:p[q[i+2]]});return{Count:12,Triangles:t};}
+ const t=[];for(let i=0;i<36;i+=3){const v=[p[q[i]],p[q[i+1]],p[q[i+2]]],T=w=>({x:w.x/600,y:w.y/1200});t.push({Vertex1:v[0],Vertex2:v[1],Vertex3:v[2],TexCoord1:T(v[0]),TexCoord2:T(v[1]),TexCoord3:T(v[2])});};return{Count:12,Triangles:t};}
 class TFurnPanel extends O{}class TFastener extends O{}class TFurnBlock extends O{IsFastener(){return !!this.hw}}class TFurnAsm extends O{}class TSize3D extends O{}
 let pos=0;
 const W='ЛДСП Дуб Вотан 16\r123',B='ЛДСП Белый 16',F='МДФ фасад ваниль 16';
 function pan(n,mat,w,h,t,at,ax,tx=2){const p=new TFurnPanel(n);p.ArtPos=String(++pos);p.MaterialName=mat;p.ContourWidth=w;p.ContourHeight=h;p.Thickness=t;p.o=V(...at);p.ax=ax;p.TextureOrientation=tx;
- p.GMin=V(0,0,0);p.GMax=V(w,h,t);p.TriListsCount=1;p.TriLists=[tris(0,0,0,w,h,t)];p.Butts={Count:2,0:{Material:'ПВХ 2мм',Thickness:2},1:{Material:'ПВХ 2мм',Thickness:2}};return p;}
+ p.GMin=V(0,0,0);p.GMax=V(w,h,t);p.TriListsCount=1;p.TriLists=[tris(0,0,0,w,h,t)];p.TriLists[0].Material=mt(mat);p.Butts={Count:2,0:{Material:'ПВХ 2мм',Thickness:2},1:{Material:'ПВХ 2мм',Thickness:2}};return p;}
 const FR=[[1,0,0],[0,1,0],[0,0,1]],SD=[[0,0,1],[0,1,0],[-1,0,0]],HR=[[1,0,0],[0,0,-1],[0,1,0]];
 function blk(n,k,a=0,C=TFurnBlock){const b=new C(n);b.List=true;b.Count=k.length;k.forEach((c,i)=>b[i]=c);b.AnimType=a;b.DatumMode=0;b.DoorAngle=90;return b;}
 function screw(x,y,z,d){const f=new TFastener('Евровинт 7x50');f.o=V(x,y,z);f.ax=d>0?[[0,1,0],[0,0,1],[1,0,0]]:[[0,1,0],[0,0,-1],[-1,0,0]];f.GMin=V(-3,-3,0);f.GMax=V(3,3,50);f.TriListsCount=1;f.TriLists=[tris(-3,-3,0,3,3,50)];
@@ -30,6 +31,6 @@ const fr=pan('Габаритная рамка',process.env.FR?'x':'~$$$ModelLimi
 const Model=blk('Model',[...kids,top,hid,dim,fr]);
 const js=fs.readFileSync('bazis_script.js','utf8').replace('__URL__','http://x/f').replace('__KEY__','k'.repeat(32));
 const msgs=[];
-const req=m=>m==='child_process'?{execFileSync(c,a){const f=a.find(s=>s[0]==='@').slice(1);fs.copyFileSync(f,'web/dist/demo.n3d');msgs.push(c+' '+a.join(' '));return Buffer.from(process.env.BAD?'<html>':'{"ok":true}');}}:require(m);
+const req=m=>m==='child_process'?{execFileSync(c,a){if(a[0]==='-sSfL')return fs.readFileSync('bazis_core.js');if(c[0]==='p')throw new Error('no ps');const f=a.find(s=>s[0]==='@').slice(1);fs.copyFileSync(f,'web/dist/demo.n3d');msgs.push(c+' '+a.join(' '));return Buffer.from(process.env.BAD?'<html>':'{"ok":true}');}}:require(m);
 vm.runInNewContext(js,{TFurnPanel,TFastener,TFurnBlock,TFurnAsm,Model,Action:{ModelFilename:'C:\\Ish\\Oshxona namuna.b3d'},NewVector:V,alert:m=>msgs.push('ALERT '+m),require:req,Buffer,system:{askFileNameSave:()=>'/tmp/q'}});
 console.log(msgs.join('\n'));console.log(fs.statSync('web/dist/demo.n3d').size);
