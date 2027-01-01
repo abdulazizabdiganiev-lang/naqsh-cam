@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const DATA = 'https://oykcqchchsrhtcnjobnv.supabase.co/storage/v1/object/public/n3d/';
 const $ = (i) => document.getElementById(i);
@@ -107,7 +108,7 @@ function geometry(meshes, leaf) {
   if (geos.has(key)) return geos.get(key);
   const [p, ix, st] = meshes[leaf.g], n = ix.length, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p[ix[i] * 3 + k] / 10;
-  const g = new THREE.BufferGeometry();
+  let g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
   const nr = g.attributes.normal.array, L = vert ? 1 : 0, W = 1 - L;
   for (let i = 0; i < n; i++) {
@@ -121,8 +122,9 @@ function geometry(meshes, leaf) {
     uv[i * 2] = pos[i * 3 + u] / 900; uv[i * 2 + 1] = pos[i * 3 + v] / 420;
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (leaf.t !== 'p' || n > 180) g = toCreasedNormals(g, leaf.t === 'p' ? .6 : .9); // yumaloq yuzalar silliq ko'rinsin
   if (st) st.forEach((s, i) => g.addGroup(s, (st[i + 1] ?? n) - s, i));
-  const o = { g, e: new THREE.EdgesGeometry(g, 28) };
+  const o = { g, e: new THREE.EdgesGeometry(g, leaf.t === 'p' ? 28 : 50) };
   geos.set(key, o);
   return o;
 }
@@ -141,7 +143,7 @@ function start(h, data) {
   scene.add(new THREE.HemisphereLight('#ffffff', '#b9b4ab', 2.3));
   const sun = new THREE.DirectionalLight('#fff', 1.5); sun.position.set(.45, .8, 1); scene.add(sun);
   cam = new THREE.PerspectiveCamera(38, 1, 10, 100000); ctl = new OrbitControls(cam);
-  ctl.enableDamping = false; ctl.addEventListener('change', draw); scene.add(marks);
+  ctl.enableDamping = false; ctl.zoomToCursor = true; ctl.addEventListener('change', draw); scene.add(marks);
 
   // Bazis'ning yordamchi obyektlari (gabarit ramkasi va h.k.) mebel emas
   real.mats = data.mats || []; real.tex = data.tex || [];
@@ -173,7 +175,8 @@ function start(h, data) {
       const g = geometry(data.meshes, n), me = new THREE.Mesh(g.g, material(n).n), ln = new THREE.LineSegments(g.e, LINE);
       me.matrixAutoUpdate = ln.matrixAutoUpdate = false; me.matrix.copy(n.M); ln.raycast = () => {};
       me.add(ln); me.userData.n = n; n.mesh = me; n.line = ln; scene.add(me); leaves.push(n);
-      n.small = n.hwIn && n.box.getSize(new V()).length() < 70;
+      n.small = n.t === 'f' && n.box.getSize(new V()).length() < 70;
+      n.big = n.box.getSize(new V()).length() > 250;
       for (const o of n.h || []) holes.push(o);
     }
   })(root, null, false, false, []);
@@ -313,7 +316,7 @@ function refresh() {
     const v = l.mesh.visible = shown(l); if (!v) continue;
     const on = S.sel && inside(l, S.sel), gh = S.sel && !on, m = material(l);
     l.mesh.material = gh ? GHOST : on ? m.s : m.n; l.line.material = gh ? LINE_G : on ? LINE_S : LINE;
-    l.line.visible = !(l.t === 'f' && l.small);
+    l.line.visible = !l.hwIn || l.big;
   }
   sheet();
   $('mB').setAttribute('aria-pressed', S.block); $('mD').setAttribute('aria-pressed', !S.block); $('bF').setAttribute('aria-pressed', S.fac);
