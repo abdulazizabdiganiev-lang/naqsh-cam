@@ -100,6 +100,8 @@ var N3D_KEY = '__KEY__';
 
     function leaf(obj) {
         var hw = is(obj, FastT), panel = is(obj, PanelT);
+        // '~$$$...' materialli obyektlar Bazis'ning yordamchi qutilari (gabarit ramkasi), mebel emas
+        if (String(attempt(function () { return obj.MaterialName; }, '')).indexOf('~$$$') === 0) return null;
         var mn = attempt(function () { return obj.GMin; }, null), mx = attempt(function () { return obj.GMax; }, null);
         if (!mn || !mx) return null;
         var name = String(attempt(function () { return obj.Name; }, '')), mesh = null;

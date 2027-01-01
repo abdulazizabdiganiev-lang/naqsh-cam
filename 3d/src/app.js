@@ -109,6 +109,7 @@ const marks = new THREE.Group();
 
 function start(h, data) {
   head = h; document.title = h.name + ' · Nurafshon 3D';
+  if (location.hash.includes('&info')) return info(h, data);
   try { R = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); } catch { return fail("Bu brauzer 3D ni ko'rsata olmaydi. Chrome'da oching."); }
   R.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); scene.background = new THREE.Color('#e9ecef');
@@ -117,7 +118,11 @@ function start(h, data) {
   cam = new THREE.PerspectiveCamera(38, 1, 10, 100000); ctl = new OrbitControls(cam, R.domElement);
   ctl.enableDamping = false; ctl.addEventListener('change', draw); scene.add(marks);
 
-  root = { t: 'g', n: h.name, c: data.tree, up: null };
+  // Bazis'ning yordamchi obyektlari (gabarit ramkasi va h.k.) mebel emas
+  const real = (n) => !/^~\$\$\$/.test(n.mat || '') && !/^габаритная рамка$/i.test(n.n || '');
+  const clean = (L) => L.filter((n) => n.t === 'g' ? (n.c = clean(n.c)).length : real(n));
+  root = { t: 'g', n: h.name, c: clean(data.tree), up: null };
+  if (!root.c.length) return fail("Modelda detal topilmadi.");
   (function walk(n, up, fac, hw, chain) {
     n.up = up; n.fac = fac || FAC.test(n.n || '') && n.t !== 'g' || (n.an >= 2 && n.an <= 7) || n.an === 11;
     n.hwIn = hw || !!n.hw || n.t === 'f';
@@ -145,6 +150,20 @@ function start(h, data) {
   $('msg').hidden = true; $('top').hidden = false;
   $('bF').hidden = !leaves.some((l) => l.fac); $('bP').hidden = !anims.length;
   addEventListener('resize', size); size(); refresh(); view('iso');
+}
+/** Tekshiruv rejimi (#id&info): model tuzilishini matn qilib ko'rsatadi */
+function info(h, data) {
+  const out = [JSON.stringify(h)], mats = {}, names = {};
+  (function f(L, d) {
+    for (const n of L) {
+      if (n.t === 'g') { if (d < 3 && out.length < 220) out.push('  '.repeat(d) + `[${n.n}] a=${n.a} hw=${n.hw || 0} an=${n.an || 0} ang=${n.ang || 0} c=${n.c.length}`); f(n.c, d + 1); } else {
+        const k = `${n.t}|${n.n}`; names[k] = (names[k] || 0) + 1; mats[n.mat] = (mats[n.mat] || 0) + 1;
+        if (d < 1) out.push('  '.repeat(d) + `${k} ${n.mat} ${n.b}`);
+      }
+    }
+  })(data.tree, 0);
+  out.push('NAMES ' + JSON.stringify(names), 'MATS ' + JSON.stringify(mats));
+  const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
 }
 function size() {
   const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw();

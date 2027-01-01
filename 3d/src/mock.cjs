@@ -26,7 +26,8 @@ const kids=[cab('Пенал',0,100,600,2100,560,W),cab('Тумба мойка',6
  cab('Шкаф верхний 1',600,1480,800,720,320,F,'up'),cab('Шкаф верхний 2',1400,1480,600,720,320,F,'up'),cab('Шкаф верхний 3',2000,1480,800,720,320,F,'up')];
 const top=pan('Столешница','Столешница серый бетон 38',2200,600,38,[600,820,600],HR,1);
 const hid=pan('Скрытая',B,100,100,16,[0,0,0],FR);hid.Visible=false;const dim=new TSize3D('Размер');dim.GMin=V(0,0,0);dim.GMax=V(1,1,1);
-const Model=blk('Model',[...kids,top,hid,dim]);
+const fr=pan('Габаритная рамка',process.env.FR?'x':'~$$$ModelLimits',7970,2515,4000,[-500,0,-50],FR);
+const Model=blk('Model',[...kids,top,hid,dim,fr]);
 const js=fs.readFileSync('bazis_script.js','utf8').replace('__URL__','http://x/f').replace('__KEY__','k'.repeat(32));
 const msgs=[];
 const req=m=>m==='child_process'?{execFileSync(c,a){const f=a.find(s=>s[0]==='@').slice(1);fs.copyFileSync(f,'web/dist/demo.n3d');msgs.push(c+' '+a.join(' '));return Buffer.from(process.env.BAD?'<html>':'{"ok":true}');}}:require(m);
