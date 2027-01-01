@@ -1,0 +1,15 @@
+import {chromium} from 'playwright'; import http from 'http'; import fs from 'fs';
+const s=http.createServer((q,r)=>{const u=q.url.split('?')[0];const f='dist'+(u==='/'?'/index.html':u);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':f.endsWith('html')?'text/html':'application/octet-stream'});r.end(fs.readFileSync(f))}).listen(8124);
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']});
+const p=await b.newPage({viewport:{width:393,height:800}});let bad=0;
+p.on('console',m=>m.type()==='error'&&(bad++,console.log('ERR',m.text())));p.on('pageerror',e=>{bad++;console.log('PE',e.message)});
+await p.goto('http://localhost:8124/#demo&info&asm');console.log((await p.innerText('pre')).slice(0,3500));
+await p.goto('http://localhost:8124/?a#demo');await p.waitForSelector('#top:not([hidden])');await p.click('#bM');await p.click('#bA');await p.waitForTimeout(1200);
+let n=0;const shot=async(t=2600)=>{await p.waitForTimeout(t);await p.screenshot({path:`a${++n}.png`})};
+await shot(300);await p.click('#asn');await shot();await p.click('#asn');await shot(350);await p.click('#asn');await shot();for(let i=0;i<3;i++)await p.click('#asn');await shot();
+await p.evaluate(()=>{const r=document.getElementById('asr');r.value=12;r.dispatchEvent(new Event('input'))});await shot();
+await p.click('#asl');await p.waitForTimeout(6000);console.log('oynash',await p.innerText('#asc'));await p.click('#asl');
+await p.evaluate(()=>{const r=document.getElementById('asr');r.value=r.max;r.dispatchEvent(new Event('input'))});await shot();
+await p.click('#asx');await shot(500);console.log('yopildi',await p.isHidden('#as'),await p.isVisible('#top'));
+await p.mouse.click(215,470);await p.waitForTimeout(200);await p.click('#sheet button:text("Yig\'ish")');await shot();console.log('blok',await p.innerText('#ast'));
+console.log('xato',bad);await b.close();s.close();

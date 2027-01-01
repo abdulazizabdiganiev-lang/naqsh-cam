@@ -1,0 +1,11 @@
+import {chromium} from 'playwright'; import http from 'http'; import fs from 'fs';
+const s=http.createServer((q,r)=>{const u=q.url.split('?')[0];const f='dist'+(u==='/'?'/index.html':u);if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':f.endsWith('html')?'text/html':'application/octet-stream'});r.end(fs.readFileSync(f))}).listen(8125);
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']});
+const p=await b.newPage({viewport:{width:393,height:800}});p.on('pageerror',e=>console.log('PE',e.message));
+const go=async k=>{await p.goto(`http://localhost:8125/?${k}#demo`);await p.waitForSelector('#top:not([hidden])')};
+await go(1);await p.click('#bM');await p.click('#bX');await p.waitForTimeout(400);await p.screenshot({path:'r1.png'});
+await p.mouse.click(215,470);await p.waitForTimeout(300);await p.screenshot({path:'r2.png'});
+await go(2);await p.click('#bM');await p.click('#bR');await p.click('#mB');await p.mouse.click(60,420);await p.waitForTimeout(200);console.log(await p.innerText('#sheet'));await p.mouse.click(330,490);await p.waitForTimeout(300);await p.screenshot({path:'r3.png'});console.log(await p.innerText('#sheet'));
+await p.click('#sheet .acts .b');await p.click('#mD');await p.click('#bF');await p.mouse.click(30,400);await p.mouse.click(130,395);await p.waitForTimeout(300);await p.screenshot({path:'r4.png'});console.log(await p.innerText('#sheet'));await p.click('#sheet .x');console.log('yopildi',await p.isHidden('#sheet'));
+await go(3);await p.click('#bM');await p.click('#bA');await p.waitForTimeout(300);await p.evaluate(()=>{const r=document.getElementById('asr');r.value=2;r.dispatchEvent(new Event('input'))});await p.waitForTimeout(500);await p.screenshot({path:'r5.png'});
+await b.close();s.close();

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { openDrawing, closeDrawing, drawingOpen, initDrawing } from './draw.js';
-import { findCuts } from './cuts.js';
+import { initAsm, openAsm, closeAsm, asmOpen, resizeAsm, makePlan } from './asm.js';
+import { initDims, setDims, placeDims, between } from './dims.js';
+import { findCuts, snap } from './cuts.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const DATA = 'https://oykcqchchsrhtcnjobnv.supabase.co/storage/v1/object/public/n3d/';
@@ -218,7 +220,17 @@ function start(h, data) {
   root = S.at; root.n = root.n || h.name;
   $('msg').hidden = true; $('top').hidden = false;
   $('bF').hidden = !leaves.some((l) => l.fac); $('bP').hidden = !anims.length;
+  initDims(scene, $('lb')); plan = makePlan; initAsm(ctx = asmCtx());
   addEventListener('resize', size); size(); refresh(); view('iso');
+}
+let plan = null, ctx = null;
+function asmCtx() {
+  return { id: location.hash.slice(1).split('&')[0], root, leaves, scene, cam, ctl, draw, pose, refresh, fit, material, GHOST, LINE, LINE_S, LINE_G, title, dims, kindOf, clip: clipHole, room: () => boxOf(root) };
+}
+function assemble(n) {
+  closeAll(); S.ms = S.sel = null; setDims([]); cancelAnimationFrame(an); for (const a of anims) a.open = a.to = 0; pose(); $('bP').setAttribute('aria-pressed', false);
+  for (const i of ['top', 'sheet', 'leg', 'undo']) $(i).hidden = true; marks.clear(); S.at = root; S.hidden = []; S.fac = false;
+  history.pushState({ n3d: 3 }, ''); openAsm(n);
 }
 /** Tekshiruv rejimi (#id&info): model tuzilishini matn qilib ko'rsatadi */
 function info(h, data) {
@@ -230,14 +242,15 @@ function info(h, data) {
   for (const l of pan) for (const h of panelHoles(l)) { const z = Math.abs(h.q.z) > .9, k = `${h.d}x${h.h}|${z ? (h.thru ? 'T' : h.q.z < 0 ? 'A' : 'B') : 'E'}`; th[k] = (th[k] || 0) + 1; }
   for (const l of pan) { const inv = l.M.clone().invert(); for (const h of holes) { const x = clipHole(new V(h[0], h[1], h[2]).applyMatrix4(inv).toArray(), new V(h[3], h[4], h[5]).transformDirection(inv).toArray(), h[7], l.b); if (x) { if (x.flip) fl++; if (x.len !== h[7]) cl++; } } }
   out.push(`mirror=${pan.filter((l) => l.mirror).length} qisqargan=${cl} teskari=${fl} hf=${real.hf} ` + JSON.stringify(th));
-  out.push(...Object.entries(c).map(([k, n]) => `${n}x ${k}`));
+  if (location.hash.includes('&asm')) { while (root.c.length === 1 && root.c[0].t === 'g' && !root.c[0].hw) root = root.c[0]; const q = makePlan(asmCtx()); out.length = 0; out.push(`bosqich=${q.steps.length} blok=${q.blocks.length}`, ...q.steps.map((s, i) => `${i + 1}|${s.role}|${s.title}|${s.sub}|${s.sum.map((k) => k.name + ':' + k.n).join(', ')}`)); }
+  else out.push(...Object.entries(c).map(([k, n]) => `${n}x ${k}`));
   const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
 }
 function size() {
-  const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw();
+  const w = innerWidth, h = innerHeight; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw(); resizeAsm();
 }
 let due = false;
-function draw() { if (!due) { due = true; requestAnimationFrame(() => { due = false; R.render(scene, cam); }); } }
+function draw() { if (R && !due) { due = true; requestAnimationFrame(() => { due = false; R.render(scene, cam); placeDims(cam); }); } }
 
 const boxOf = (n) => {
   const b = new THREE.Box3();
@@ -405,15 +418,16 @@ function dots() {
 /* ---------- ko'rinish ---------- */
 const shown = (l) => inside(l, S.at) && !(S.fac && l.fac) && !(l.small && !S.hw && !S.xr) && !S.hidden.some((h) => inside(l, h));
 function refresh() {
+  if (asmOpen()) return;
   for (const l of leaves) {
     const v = l.mesh.visible = shown(l); if (!v) continue;
-    const on = S.sel && inside(l, S.sel), gh = S.sel && !on, m = material(l);
+    const on = S.ms ? S.ms.some((n) => inside(l, n)) : S.sel && inside(l, S.sel), gh = S.sel && !on, m = material(l);
     const x = S.xr && !on;
     l.mesh.material = x ? (!l.hwIn ? XRAY : gh ? GHOST : l.fake ? kindOf(l).m : m.n) : gh ? GHOST : on ? m.s : m.n;
     l.line.material = x ? (gh ? LINE_G : XLINE) : gh ? LINE_G : on ? LINE_S : LINE;
     l.line.visible = !l.hwIn || l.big; if (l.dots) l.dots.visible = !gh && !x;
   }
-  sheet();
+  sheet(); sizes();
   $('mB').setAttribute('aria-pressed', S.block); $('mD').setAttribute('aria-pressed', !S.block); $('bF').setAttribute('aria-pressed', S.fac);
   $('crumb').hidden = S.at === root;
   const path = []; for (let n = S.at; n && n !== root; n = n.up) path.unshift(title(n));
@@ -423,8 +437,43 @@ function refresh() {
   $('bH').textContent = S.hw ? 'Mayda furniturani yashirish' : "Mayda furniturani ko'rsatish";
   draw();
 }
+const mm = (v) => String(snap(v)).replace('.', ',');
+/** Rentgenda har blokning eni va bo'yi, o'lchash rejimida ikki detal orasi */
+function sizes() {
+  const D = [];
+  if (S.ms) { if (S.ms.length === 2) for (const g of gaps()) D.push({ a: g.a, b: g.b, t: mm(g.gap), k: 'm', pri: 1e6 }); }
+  else if (S.xr) {
+    const p = ctx.plan || (ctx.plan = plan(ctx)), B = p.blocks.filter((u) => !u.last), vis = (n) => n.leaves.some((l) => l.mesh.visible && !l.hwIn);
+    let L = B.filter((u) => vis(u.n)).map((u) => [u.n, u.f]);
+    const own = B.find((u) => S.at !== root && inside(S.at, u.n)); if (own) L = [[S.at, own.f]];
+    if (S.sel && S.sel.t === 'g') { const o = B.find((u) => inside(S.sel, u.n)); L = [[S.sel, o ? o.f : B[0] ? B[0].f : new V(0, 0, 1)]]; }
+    const mid = boxOf(root).getCenter(new V()).y;
+    for (const [n, f] of L) {
+      const b = boxOf(n), s = b.getSize(new V()), d = f.x ? 'x' : 'z', w = f.x ? 'z' : 'x', r = new V().crossVectors(UP, f), a = new V(), c = new V(), e = new V();
+      const front = f[d] > 0 ? b.max[d] + 15 : b.min[d] - 15, hi = b.getCenter(new V()).y > mid || L.length === 1;
+      a[d] = c[d] = e[d] = front; a[w] = b.min[w]; c[w] = b.max[w]; a.y = c.y = hi ? b.max.y + 30 : b.min.y - 30; D.push({ a: a.clone(), b: c.clone(), t: mm(s[w]), k: 'b', pri: s[w] });
+      e[w] = (r[w] > 0 ? b.min[w] : b.max[w]) + r[w] * Math.min(45, s[w] * .15); const t = e.clone(); e.y = b.min.y; t.y = b.max.y; D.push({ a: e, b: t, t: mm(s.y), k: 'b', pri: s.y * .5 });
+    }
+  }
+  setDims(D);
+}
+const gaps = () => { const f = (ctx.plan || (ctx.plan = plan(ctx))).blocks[0]?.f; return between(boxOf(S.ms[0]), boxOf(S.ms[1]), f && f.x ? ['z', 'y', 'x'] : ['x', 'y', 'z']); };
+function measure(on) {
+  closeAll(); S.ms = on ? [] : null; S.sel = null; if (on) { S.block = false; cancelAnimationFrame(an); for (const a of anims) a.open = a.to = 0; pose(); $('bP').setAttribute('aria-pressed', false); } refresh();
+}
+function msheet(s) {
+  const x = el('button', 'x', '×'); x.setAttribute('aria-label', "O'lchashni tugatish"); x.onclick = () => measure(false); s.append(x, el('h2', '', "Masofa o'lchash")); s.hidden = false;
+  const M = S.ms; if (!M.length) return s.append(el('div', 'mut', 'Birinchi detalni bosing. Bloklar orasini o\'lchash uchun tepada "Blok"ni tanlang.'));
+  s.append(el('div', 'mut', M.map((n) => (n.a ? n.a + ' · ' : '') + title(n)).join('  ↔  '))); if (M.length < 2) return s.append(el('div', '', 'Endi ikkinchisini bosing.'));
+  const g = gaps(), f = ctx.plan.blocks[0]?.f, side = f && f.x ? 'z' : 'x';
+  for (const q of g) { const r = el('div', 'mr'); r.append(el('span', '', q.k === 'y' ? 'Balandlik bo\'yicha' : q.k === side ? 'Yon tomonga' : 'Chuqurlik bo\'yicha'), el('b', '', q.gap < .05 ? 'tegib turibdi' : `${mm(q.gap)} mm`), el('span', 'mut', `tashqi chetlari ${mm(q.all)} mm`)); s.append(r); }
+  if (!g.length) s.append(el('div', '', 'Bu ikkisi bir-birining ichida turibdi, orasida masofa yo\'q.'));
+  const skew = (n) => (n.t === 'g' ? n.leaves : [n]).some((l) => !l.hwIn && l.M.elements.slice(0, 11).some((e) => Math.abs(e) > .002 && Math.abs(e) < .998));
+  if (M.some(skew)) s.append(el('div', 'warn', "Diqqat: qiya detal bor, masofa uning eng chetki nuqtasidan olingan."));
+  const a = el('div', 'acts'), b = el('button', 'b', 'Yangidan o\'lchash'); b.onclick = () => { S.ms = []; refresh(); }; a.append(b); s.append(a);
+}
 function legend() {
-  const g = $('leg'); g.hidden = !S.xr || !!S.sel; if (g.hidden) return; g.textContent = '';
+  const g = $('leg'); g.hidden = !S.xr || !!S.sel || !!S.ms; if (g.hidden) return; g.textContent = '';
   const c = new Map(); for (const l of leaves) if (l.fake && l.mesh.visible) c.set(kindOf(l), (c.get(kindOf(l)) || 0) + 1);
   for (const k of KINDS) if (c.has(k)) { const e = el('span', '', `${k.n}: ${c.get(k)}`), i = el('i'); i.style.background = k.c; e.prepend(i); g.append(e); }
   g.hidden = !c.size;
@@ -450,7 +499,7 @@ function enter(n, push = true) {
   S.at = n; S.sel = null; if (push) history.pushState({ n3d: 1 }, ''); refresh(); fit();
 }
 function up() { if (S.at === root) return; const n = S.at; S.at = n.up; S.sel = n; S.block = true; refresh(); fit(); }
-addEventListener('popstate', () => drawingOpen() ? closeDrawing() : up());
+addEventListener('popstate', () => drawingOpen() ? closeDrawing() : asmOpen() ? (closeAsm(), $('top').hidden = false) : up());
 function draw2d(n) {
   const list = S.at.leaves.filter((l) => l.t === 'p' && !l.hwIn);
   history.pushState({ n3d: 2 }, ''); openDrawing(n, list, panelHoles, title, real.hf, (l) => { S.sel = l; S.block = false; S.hidden = S.hidden.filter((h) => !inside(l, h)); if (l.fac) S.fac = false; refresh(); });
@@ -461,6 +510,7 @@ addEventListener('hashchange', () => location.reload());
 function pick(n) {
   if (S.block) while (n.up && n.up !== S.at) n = n.up;
   else if (n.hwIn && n.t !== 'f') while (n.up && n.up.hw) n = n.up;
+  if (S.ms) { S.ms = S.ms.includes(n) ? S.ms.filter((m) => m !== n) : S.ms.length > 1 ? [n] : [...S.ms, n]; return refresh(); }
   S.sel = S.sel === n ? null : n; refresh();
 }
 const ray = new THREE.Raycaster(); let down = null, touches = 0, lastTap = null;
@@ -468,14 +518,14 @@ $('cv').addEventListener('pointerdown', (e) => { closeAll(); touches++; down = t
 addEventListener('pointercancel', () => { touches = 0; down = null; });
 addEventListener('pointerup', (e) => {
   touches = Math.max(0, touches - 1);
-  if (!down || e.target !== $('cv')) return;
+  if (!down || asmOpen() || e.target !== $('cv')) return;
   const moved = Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8 || performance.now() - down[2] > 500; down = null;
   if (moved) return;
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
   const hit = ray.intersectObjects(leaves.filter((l) => l.mesh.visible).map((l) => l.mesh), false)[0], now = performance.now();
   if (!hit) { S.sel = null; lastTap = null; return refresh(); }
   let n = hit.object.userData.n, b = n; while (b.up && b.up !== S.at) b = b.up;
-  if (S.block && b.t === 'g' && lastTap && lastTap[0] === b && now - lastTap[1] < 350) { lastTap = null; return enter(b); } // ikki marta bosish
+  if (!S.ms && S.block && b.t === 'g' && lastTap && lastTap[0] === b && now - lastTap[1] < 350) { lastTap = null; return enter(b); } // ikki marta bosish
   lastTap = [b, now]; pick(n);
 });
 
@@ -504,13 +554,14 @@ function panelHoles(l) {
 }
 const MARK = new THREE.MeshBasicMaterial({ color: '#c2410c', depthTest: false, transparent: true, opacity: .85 });
 function sheet() {
-  const s = $('sheet'), n = S.sel; s.hidden = !n; s.textContent = ''; marks.clear(); if (!n) return;
+  const s = $('sheet'), n = S.sel; s.hidden = !n; s.textContent = ''; marks.clear(); if (S.ms) return msheet(s); if (!n) return;
   const x = el('button', 'x', '×'); x.setAttribute('aria-label', 'Yopish'); x.onclick = () => { S.sel = null; refresh(); };
   s.append(x, el('h2', '', (n.a ? n.a + ' · ' : '') + title(n)), el('div', 'sz', dims(n)));
   const acts = el('div', 'acts');
   if (n.t === 'g') {
     s.append(el('div', 'mut', `${n.count} ta detal`));
     const o = el('button', 'b pri', "Ichini ochish"); o.onclick = () => enter(n); acts.append(o);
+    const y = el('button', 'b', "Yig'ish"); y.onclick = () => assemble(n); acts.append(y);
   } else {
     if (n.mat) s.append(el('div', 'mut', n.mat));
     if (n.e) {
@@ -545,11 +596,13 @@ const closeAll = () => { $('menu').hidden = $('list').hidden = true; };
 $('mB').onclick = () => { S.block = true; S.sel = null; refresh(); };
 $('mD').onclick = () => { S.block = false; S.sel = null; refresh(); };
 $('bF').onclick = () => { S.fac = !S.fac; if (S.fac && S.sel && S.sel.fac) S.sel = null; refresh(); };
-$('bP').onclick = toggleOpen;
+$('bP').onclick = () => { if (S.ms) measure(false); toggleOpen(); };
 $('bUp').onclick = () => history.back();
 $('undo').onclick = () => { S.hidden.pop(); refresh(); };
 $('bM').onclick = () => { const v = $('menu').hidden; closeAll(); $('menu').hidden = !v; };
 $('views').onclick = (e) => { const v = e.target.dataset.v; if (v) { view(v); closeAll(); } };
+$('bR').onclick = () => measure(true);
+$('bA').onclick = () => assemble();
 $('bX').onclick = () => { S.xr = !S.xr; closeAll(); refresh(); };
 $('bH').onclick = () => { S.hw = !S.hw; closeAll(); refresh(); };
 $('bS').onclick = async () => {
