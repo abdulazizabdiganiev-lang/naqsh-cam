@@ -32,10 +32,10 @@ async function load() {
 const TONES = [
   [/бел|oq\b|white|крем|ваниль|vanil/i, '#f1efea', 0], [/ч[её]рн|qora|black|антрацит|antra/i, '#3b3d40', 0],
   [/графит|т[её]мно-сер|grafit/i, '#5b6065', 0], [/сер|kulrang|gr[ea]y|бетон|beton/i, '#a9adb0', 0],
-  [/беж|beige|капучино|кашемир|kashemir|мокко/i, '#d3c5b2', 0], [/венге|venge|wenge/i, '#54403a', 1],
+  [/беж|beige|капучино|кашемир|kashemir|мокко/i, '#d3c5b2', 0], [/коричн|brown|jigar/i, '#8a5f40', 1], [/венге|venge|wenge/i, '#54403a', 1],
   [/орех|yong|walnut/i, '#94694a', 1], [/сонома|sonoma|молоч|ясень|shimo/i, '#d4bf9f', 1],
   [/дуб|oak|dub|eman|бук|ольха|вишн|груш|дерев|вотан|крафт/i, '#cfa172', 1],
-  [/двп|хдф|hdf|dvp|фанер/i, '#c9ae8a', 0], [/стекл|glass|oyna|зеркал/i, '#b9d3d8', 0], [/металл|алюм|хром|metall|alum/i, '#b6bcc2', 0],
+  [/двп|хдф|hdf|dvp|фанер/i, '#c9ae8a', 0], [/стекл|glass|oyna|зеркал/i, '#b9d3d8', 0], [/металл|алюм|хром|metal|alum/i, '#b6bcc2', 0],
 ];
 const SOFT = ['#d9cdb9', '#c5cec6', '#cfc6cc', '#c3ccd6', '#dcc9b6', '#cdd0bd'];
 function tone(n) {
@@ -109,18 +109,23 @@ const marks = new THREE.Group();
 
 function start(h, data) {
   head = h; document.title = h.name + ' · Nurafshon 3D';
-  if (location.hash.includes('&info')) return info(h, data);
-  try { R = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); } catch { return fail("Bu brauzer 3D ni ko'rsata olmaydi. Chrome'da oching."); }
-  R.setPixelRatio(Math.min(devicePixelRatio, 2));
   scene = new THREE.Scene(); scene.background = new THREE.Color('#e9ecef');
   scene.add(new THREE.HemisphereLight('#ffffff', '#b9b4ab', 2.3));
   const sun = new THREE.DirectionalLight('#fff', 1.5); sun.position.set(.45, .8, 1); scene.add(sun);
-  cam = new THREE.PerspectiveCamera(38, 1, 10, 100000); ctl = new OrbitControls(cam, R.domElement);
+  cam = new THREE.PerspectiveCamera(38, 1, 10, 100000); ctl = new OrbitControls(cam);
   ctl.enableDamping = false; ctl.addEventListener('change', draw); scene.add(marks);
 
   // Bazis'ning yordamchi obyektlari (gabarit ramkasi va h.k.) mebel emas
   const real = (n) => !/^~\$\$\$/.test(n.mat || '') && !/^габаритная рамка$/i.test(n.n || '');
-  const clean = (L) => L.filter((n) => n.t === 'g' ? (n.c = clean(n.c)).length : real(n));
+  // Blok ichida yagona blok bo'lsa, ortiqcha qavat qoldirmaymiz. Ichida panel yo'q blok = furnitura.
+  const clean = (L) => L.filter((n) => {
+    n.n = (n.n || '').split(/[\r\n]/)[0];
+    if (n.t !== 'g') return real(n);
+    n.c = clean(n.c);
+    while (n.c.length === 1 && n.c[0].t === 'g') { const k = n.c[0]; n.an = n.an || k.an; n.ang = n.ang || k.ang; n.c = k.c; }
+    n.hw = !n.c.some((c) => c.t === 'p' || (c.t === 'g' && !c.hw));
+    return n.c.length;
+  });
   root = { t: 'g', n: h.name, c: clean(data.tree), up: null };
   if (!root.c.length) return fail("Modelda detal topilmadi.");
   (function walk(n, up, fac, hw, chain) {
@@ -143,7 +148,12 @@ function start(h, data) {
       for (const o of n.h || []) holes.push(o);
     }
   })(root, null, false, false, []);
+  hinges();
   anims.forEach(prepAnim);
+  if (location.hash.includes('&info')) return info(h);
+  try { R = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); } catch { return fail("Bu brauzer 3D ni ko'rsata olmaydi. Chrome'da oching."); }
+  R.setPixelRatio(Math.min(devicePixelRatio, 2));
+  ctl.connect(R.domElement);
   S.at = root;
   while (S.at.c.length === 1 && S.at.c[0].t === 'g' && !S.at.c[0].hw) S.at = S.at.c[0]; // bitta umumiy blok bo'lsa ichidan boshlaymiz
   root = S.at; root.n = root.n || h.name;
@@ -152,17 +162,13 @@ function start(h, data) {
   addEventListener('resize', size); size(); refresh(); view('iso');
 }
 /** Tekshiruv rejimi (#id&info): model tuzilishini matn qilib ko'rsatadi */
-function info(h, data) {
-  const out = [JSON.stringify(h)], mats = {}, names = {};
+function info(h) {
+  const out = [JSON.stringify(h), `leaves=${leaves.length} fac=${leaves.filter((l) => l.fac).length} anims=${anims.length} ` + JSON.stringify(anims.map((a) => a.an))], dia = {};
+  for (const o of holes) dia[`${o[6]}x${o[7]}`] = (dia[`${o[6]}x${o[7]}`] || 0) + 1;
   (function f(L, d) {
-    for (const n of L) {
-      if (n.t === 'g') { if (d < 3 && out.length < 220) out.push('  '.repeat(d) + `[${n.n}] a=${n.a} hw=${n.hw || 0} an=${n.an || 0} ang=${n.ang || 0} c=${n.c.length}`); f(n.c, d + 1); } else {
-        const k = `${n.t}|${n.n}`; names[k] = (names[k] || 0) + 1; mats[n.mat] = (mats[n.mat] || 0) + 1;
-        if (d < 1) out.push('  '.repeat(d) + `${k} ${n.mat} ${n.b}`);
-      }
-    }
-  })(data.tree, 0);
-  out.push('NAMES ' + JSON.stringify(names), 'MATS ' + JSON.stringify(mats));
+    for (const n of L) if (!n.hwIn && d < 3) { out.push('  '.repeat(d) + `${n.t} ${title(n)} | ${dims(n)} | ${n.count || ''}`); if (n.c) f(n.c, d + 1); }
+  })(root.c, 0);
+  out.push('HOLES ' + JSON.stringify(dia), 'NOCUP ' + leaves.filter((l) => l.fac && !l.chain.length).map((l) => dims(l)).join('; '));
   const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
 }
 function size() {
@@ -187,6 +193,20 @@ const inside = (n, top) => { for (; n; n = n.up) if (n === top) return true; ret
 const title = (n) => n.n || (n.t === 'g' ? 'Nomsiz blok' : 'Nomsiz detal');
 
 /* ---------- eshik va tortmalar ---------- */
+/** Eshik turi berilmagan fasadlarda ochilish tomonini petlya kosasidan (Ø35) topamiz */
+function hinges() {
+  const cups = holes.filter((h) => h[6] >= 26 && h[6] <= 40 && h[7] < 20).map((h) => new V(h[0], h[1], h[2]).addScaledVector(new V(h[3], h[4], h[5]), h[7] / 2));
+  for (const l of leaves) {
+    if (!l.fac || l.t !== 'p' || l.chain.length) continue;
+    const b = l.box.clone().expandByScalar(1), c = cups.filter((p) => b.containsPoint(p)); if (!c.length) continue;
+    const s = b.getSize(new V()), k = s.x < s.z ? 'z' : 'x'; if (Math.min(s.x, s.z) > 60) continue;
+    let top = l; while (top.up && top.up !== root) top = top.up;
+    const m = { t: 'x', leaves: [l], up: top === l ? root : top, box: l.box, c: [] };
+    const far = (f) => Math.max(...c.map(f));
+    const d = [[far((p) => p[k] - b.min[k]), 'lo'], [far((p) => b.max[k] - p[k]), 'hi'], [far((p) => p.y - b.min.y), 4], [far((p) => b.max.y - p.y), 5]].sort((x, y) => x[0] - y[0])[0][1];
+    m.edge = d; l.chain = [m]; anims.push(m);
+  }
+}
 function prepAnim(n) {
   const b = boxOf(n), c = b.getCenter(new V()), s = b.getSize(new V());
   let p = n.up; while (p.up && p.an) p = p.up;
@@ -195,7 +215,9 @@ function prepAnim(n) {
     const fl = n.leaves.find((l) => FAC.test(l.n)), d = fl ? fl.box.getCenter(new V()).sub(c) : new V(0, 0, 1);
     if (Math.abs(d.x) > Math.abs(d.z)) f.x = Math.sign(d.x); else f.z = Math.sign(d.z) || 1;
   } else if (s.x < s.z) f.x = Math.sign(c.x - pc.x) || 1; else f.z = Math.sign(c.z - pc.z) || 1;
-  const r = new V().crossVectors(UP, f), w = Math.abs(r.dot(s)), a = THREE.MathUtils.degToRad(Math.min(Math.abs(n.ang) || 90, 110));
+  const r = new V().crossVectors(UP, f);
+  if (n.edge) n.an = typeof n.edge === 'number' ? n.edge : (n.edge === 'lo') === (r.x + r.z > 0) ? 2 : 3;
+  const w = Math.abs(r.dot(s)), a = THREE.MathUtils.degToRad(Math.min(Math.abs(n.ang) || 90, 110));
   const T = (v, t) => new THREE.Matrix4().makeTranslation(v.x * t, v.y * t, v.z * t);
   const rot = (piv, ax, k) => (t) => T(piv, 1).multiply(new THREE.Matrix4().makeRotationAxis(ax, k * t)).multiply(T(piv, -1));
   const back = c.clone().addScaledVector(f, -Math.abs(f.dot(s)) / 2);
@@ -321,7 +343,7 @@ function sheet() {
         c.applyMatrix4(n.mesh.matrix); c.renderOrder = 5; marks.add(c);
       }
     }
-    let b = n.up; while (b && b.hw) b = b.up;
+    let b = n.up; while (b && b !== root && b.hw) b = b.up;
     if (b && b !== S.at && inside(b, S.at)) { const o = el('button', 'b', 'Blokini tanlash'); o.onclick = () => { S.sel = b; refresh(); }; acts.append(o); }
   }
   const h = el('button', 'b', 'Yashirish'); h.onclick = () => { S.hidden.push(n); S.sel = null; refresh(); }; acts.append(h); s.append(acts);

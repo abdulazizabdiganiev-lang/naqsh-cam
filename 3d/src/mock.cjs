@@ -21,7 +21,7 @@ function cab(n,x,y,w,h,d,fac,kind){const k=[pan('Бок левый',B,d,h,16,[x+
  for(const zz of [60,d-60]){k.push(screw(x,y+8,zz,1),screw(x+w,y+8,zz,-1));}
  if(kind==='box'){for(let i=0;i<3;i++){const bh=h/3,by=y+i*bh;k.push(blk('Ящик '+(i+1),[pan('Фасад ящика',fac,w-4,bh-4,16,[x+2,by+2,d],FR,1),pan('Боковина ящика',B,d-50,bh-60,16,[x+50,by+30,30],SD,1),pan('Боковина ящика',B,d-50,bh-60,16,[x+w-34,by+30,30],SD,1),pan('Дно ящика','ХДФ 4',w-84,d-50,4,[x+42,by+26,d-20],HR)],8));}}
  else{const hw=w/2;k.push(blk('Дверь левая',[pan('Фасад',fac,hw-3,h-4,16,[x+2,y+2,d],FR)],2),blk('Дверь правая',[pan('Фасад',fac,hw-3,h-4,16,[x+hw+1,y+2,d],FR)],3));}
- return blk(n,k);}
+ const fr=blk('korpus',[blk('Блок1',k.filter(o=>!o.List))]);fr.hw=1;const fs=k.filter(o=>o.List).map(o=>{if(process.env.CUP&&o.AnimType<4){const lf=o.AnimType===2;o.AnimType=0;const P=o[0];const c=[100,h-100].map(yy=>{const f=new TFastener('35x13');f.o=V(P.o.x+(lf?22:P.ContourWidth-22),y+yy,d);f.GMin=V(-17,-17,0);f.GMax=V(17,17,13);f.TriListsCount=0;f.Holes={Count:1,0:{Position:V(0,0,0),Direction:V(0,0,1),Diameter:35,Depth:13}};return f;});o=blk('FASAD NAKLADNOY',[o[0],...c]);}o.hw=1;return o;});return blk(n,[fr,...fs]);}
 const kids=[cab('Пенал',0,100,600,2100,560,W),cab('Тумба мойка',600,100,800,720,560,W),cab('Тумба с ящиками',1400,100,600,720,560,W,'box'),cab('Тумба 800',2000,100,800,720,560,W),
  cab('Шкаф верхний 1',600,1480,800,720,320,F,'up'),cab('Шкаф верхний 2',1400,1480,600,720,320,F,'up'),cab('Шкаф верхний 3',2000,1480,800,720,320,F,'up')];
 const top=pan('Столешница','Столешница серый бетон 38',2200,600,38,[600,820,600],HR,1);

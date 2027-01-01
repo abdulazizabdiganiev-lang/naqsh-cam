@@ -133,7 +133,7 @@ var N3D_KEY = '__KEY__';
         if (hw) {
             var h = readHoles(obj);
             if (h.length) o.h = h;
-        } else stat.parts++;
+        }
         return o;
     }
 
@@ -154,7 +154,7 @@ var N3D_KEY = '__KEY__';
                     t: 'g', n: String(attempt(function () { return obj.Name; }, '')),
                     a: String(attempt(function () { return obj.ArtPos; }, '')), c: kids
                 };
-                if (hwBlock) node.hw = 1; else stat.blocks++;
+                if (hwBlock) node.hw = 1;
                 var an = Number(attempt(function () { return obj.AnimType; }, 0)) || 0;
                 if (an > 1) {
                     node.an = an;
@@ -181,6 +181,14 @@ var N3D_KEY = '__KEY__';
     }
 
     var tree = walk(Model);
+    // Detal = panel. Blok = modelning eng yuqori qavatidagi, ichida paneli bor blok.
+    function panels(list) {
+        var n = 0, i;
+        for (i = 0; i < list.length; i++) n += list[i].t === 'g' ? panels(list[i].c) : (list[i].t === 'p' ? 1 : 0);
+        return n;
+    }
+    stat.parts = panels(tree);
+    for (var q = 0; q < tree.length; q++) if (tree[q].t === 'g' && panels(tree[q].c)) stat.blocks++;
     if (!stat.parts) { alert('Modelda ko\'rinib turgan detal topilmadi.'); return; }
 
     var name = modelName();
