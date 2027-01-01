@@ -11,10 +11,15 @@ const $ = (i) => document.getElementById(i);
 const fail = (t) => { $('msg').hidden = false; $('mt').textContent = t; $('bar').hidden = true; };
 
 /* ---------- yuklash ---------- */
+/** Havola: .../#kod yoki nurafshondoors.uz/oshxona-kod */
+function modelId() {
+  let h = location.hash.slice(1).split('&')[0]; try { h = decodeURIComponent(h); } catch { /* buzuq havola */ }
+  if (h && h !== 'info') return h; const p = location.pathname.split('/').pop(); return /-[a-z0-9]{10,20}$/.test(p) ? p.split('-').pop() : '';
+}
 async function load() {
-  const id = decodeURIComponent(location.hash.slice(1).split('&')[0]);
+  const id = modelId();
   if (!id) return fail("Havolada model yo'q. Uni botdan oching.");
-  if (id !== 'demo' && !/^[a-z0-9]{20}$/.test(id)) return fail("Havola noto'g'ri. Uni botdan qayta oching.");
+  if (id !== 'demo' && !/^[a-z0-9]{10,20}$/.test(id)) return fail("Havola noto'g'ri. Uni botdan qayta oching.");
   let r;
   try { r = await fetch(id === 'demo' ? 'demo.n3d' : DATA + id + '.n3d'); } catch { return fail("Internet yo'q yoki uzildi. Sahifani yangilang."); }
   if (!r.ok) return fail("Model topilmadi. U o'chirilgan bo'lishi mumkin.");
@@ -225,7 +230,7 @@ function start(h, data) {
 }
 let plan = null, ctx = null;
 function asmCtx() {
-  return { id: location.hash.slice(1).split('&')[0], root, leaves, scene, cam, ctl, draw, pose, refresh, fit, material, GHOST, LINE, LINE_S, LINE_G, title, dims, kindOf, clip: clipHole, room: () => boxOf(root) };
+  return { id: modelId(), root, leaves, scene, cam, ctl, draw, pose, refresh, fit, material, GHOST, LINE, LINE_S, LINE_G, title, dims, kindOf, clip: clipHole, room: () => boxOf(root) };
 }
 function assemble(n) {
   closeAll(); S.ms = S.sel = null; setDims([]); cancelAnimationFrame(an); for (const a of anims) a.open = a.to = 0; pose(); $('bP').setAttribute('aria-pressed', false);
