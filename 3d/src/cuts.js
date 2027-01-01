@@ -63,7 +63,7 @@ function shape(p, closed = true) {
 }
 
 /** pos: uchburchak nuqtalari (x,y,z ketma-ket), b: panel gabariti. Koordinatalar panel burchagidan boshlanadi. */
-export function findCuts(pos, b, holes) {
+export function findCuts(pos, b, holes, exact) {
   const W = b[3] - b[0], H = b[4] - b[1], T = b[5] - b[2], up = new Map(), dn = new Map(), put = (m, z, t) => (m.get(z) || m.set(z, []).get(z)).push(t);
   for (let i = 0; i < pos.length; i += 9) {
     const z = pos[i + 2] - b[2]; if (Math.abs(pos[i + 5] - b[2] - z) > .02 || Math.abs(pos[i + 8] - b[2] - z) > .02) continue;
@@ -77,6 +77,8 @@ export function findCuts(pos, b, holes) {
   const same = (p, q) => box(p).every((v, i) => Math.abs(v - box(q)[i]) < .3);
   const isHole = (s) => s.full && holes.some((h) => Math.abs(h.x - s.full.x) < .6 && Math.abs(h.y - s.full.y) < .6 && Math.abs(h.d / 2 - s.full.r) < .6);
   const rad = (s) => [...new Set(s.arcs.map((a) => f(a.r)))].map((r) => 'R' + r).join(', ');
+  // aylana bo'lsa, o'lchamni Bazis konturidagi aniq aylanadan olamiz
+  const sh = shape; const shapeX = (p) => { const s = sh(p), c = s.full && (exact || []).find((q) => Math.hypot(q[0] - b[0] - s.full.x, q[1] - b[1] - s.full.y) < 1 && Math.abs(q[2] - s.full.r) < 1); if (c) { s.full = { x: c[0] - b[0], y: c[1] - b[1], r: c[2] }; s.key = [[s.full.x, s.full.y]]; } return s; };
   const add = (name, face, p, s, size, extra) => out.push({ name, face, poly: p, box: box(p), pts: s.key, size, extra: [extra, rad(s)].filter(Boolean).join(' · ') });
   const outer = F.length ? big(F) : null;
   // tashqi kontur: chetga yotmagan qismlar = o'yiq, qiya kesim yoki yumaloq burchak
@@ -95,7 +97,7 @@ export function findCuts(pos, b, holes) {
     }
   }
   const inF = F.filter((p) => p !== outer), outB = B.length ? big(B) : null, inB = B.filter((p) => p !== outB);
-  for (const p of inF) if (inB.some((q) => same(p, q))) { const s = shape(p), q = box(p); if (!isHole(s)) add('Kesik', 'T', p, s, s.full ? 'Ø' + f(s.full.r * 2) : `${f(q[2] - q[0])} × ${f(q[3] - q[1])}`, 'teshib o\'tgan'); }
+  for (const p of inF) if (inB.some((q) => same(p, q))) { const s = shapeX(p), q = box(p); if (!isHole(s)) add('Kesik', 'T', p, s, s.full ? 'Ø' + f(s.full.r * 2) : `${f(q[2] - q[0])} × ${f(q[3] - q[1])}`, 'teshib o\'tgan'); }
   // tubi bor joylar = paz yoki chuqurcha
   for (const [m, other, face, dep] of [[up, dn, 'A', (z) => T - z], [dn, up, 'B', (z) => z]]) for (const z of m.keys()) {
     if (z < .06 || z > T - .06 || [...other.keys()].some((k) => Math.abs(k - z) < .06)) continue;

@@ -61,7 +61,7 @@ function grain(color) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
-const mats = new Map(), texs = new Map(), real = { mats: [], tex: [] };
+const mats = new Map(), texs = new Map(), real = { mats: [], tex: [], q: 10 };
 const OFF = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, side: THREE.DoubleSide };
 const TINT = new THREE.Color('#f59e0b');
 function pair(color, map, opacity) {
@@ -132,7 +132,7 @@ function geometry(meshes, leaf) {
   const key = leaf.g + (G ? G.join() : vert ? 'v' : 'h');
   if (geos.has(key)) return geos.get(key);
   const [p, ix, st] = meshes[leaf.g], n = ix.length, pos = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p[ix[i] * 3 + k] / 10;
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = p[ix[i] * 3 + k] / real.q;
   let g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
   const nr = g.attributes.normal.array, L = vert ? 1 : 0, W = 1 - L;
@@ -171,7 +171,7 @@ function start(h, data) {
   ctl.enableDamping = false; ctl.zoomToCursor = true; ctl.addEventListener('change', draw); scene.add(marks);
 
   // Bazis'ning yordamchi obyektlari (gabarit ramkasi va h.k.) mebel emas
-  real.mats = data.mats || []; real.tex = data.tex || [];
+  real.q = data.q || 10; real.mats = data.mats || []; real.tex = data.tex || [];
   const keep = (n) => !/^~\$\$\$/.test(n.mat || '') && !/^габаритная рамка$/i.test(n.n || '');
   // Blok ichida yagona blok bo'lsa, ortiqcha qavat qoldirmaymiz. Ichida panel yo'q blok = furnitura.
   const clean = (L) => L.filter((n) => {
@@ -225,7 +225,7 @@ function info(h, data) {
   const out = [JSON.stringify(h), `leaves=${leaves.length} fac=${leaves.filter((l) => l.fac).length} anims=${anims.length} ` + JSON.stringify(anims.map((a) => a.an))], dia = {};
   for (const o of holes) dia[`${o[6]}x${o[7]}`] = (dia[`${o[6]}x${o[7]}`] || 0) + 1;
   out.push('DBG v' + (data.dbg && data.dbg.v));
-  const c = {}; for (const l of leaves) if (l.t === 'p') for (const x of findCuts(l.triPos(), l.b, []).cuts) { const k = `${l.n} ${dims(l)}: ${x.name} ${x.face} ${x.size} ${x.extra}`; c[k] = (c[k] || 0) + 1; }
+  const c = {}; for (const l of leaves) if (l.t === 'p') for (const x of findCuts(l.triPos(), l.b, [], l.ci).cuts) { const k = `${l.n} ${dims(l)}: ${x.name} ${x.face} ${x.size} ${x.extra}`; c[k] = (c[k] || 0) + 1; }
   out.push(...Object.entries(c).map(([k, n]) => `${n}x ${k}`));
   const p = document.createElement('pre'); p.textContent = out.join('\n'); p.style.cssText = 'overflow:auto;height:100%;margin:0'; document.body.replaceChildren(p);
 }

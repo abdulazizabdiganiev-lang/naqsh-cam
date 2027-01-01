@@ -4,7 +4,7 @@
     var MAX_BYTES = 19 * 1024 * 1024;
     var meshes = [], meshIndex = {}, hardwareCache = {};
     var stat = { parts: 0, blocks: 0, hidden: 0 };
-    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 6 };
+    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 7 };
 
     function attempt(fn, def) {
         try { var v = fn(); return (v === undefined || v === null) ? def : v; } catch (e) { return def; }
@@ -40,7 +40,7 @@
     function boxMesh(a, b) {
         var p = [], i;
         for (i = 0; i < 8; i++) {
-            p.push(Math.round((i & 1 ? b.x : a.x) * 10), Math.round((i & 2 ? b.y : a.y) * 10), Math.round((i & 4 ? b.z : a.z) * 10));
+            p.push(Math.round((i & 1 ? b.x : a.x) * 100), Math.round((i & 2 ? b.y : a.y) * 100), Math.round((i & 4 ? b.z : a.z) * 100));
         }
         return putMesh(p, [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5]);
     }
@@ -84,7 +84,7 @@
         return out;
     }
 
-    // Sirt uchburchaklari. Koordinatalar 0.1 mm aniqlikda butun son qilib yoziladi.
+    // Sirt uchburchaklari. Koordinatalar 0.01 mm aniqlikda butun son qilib yoziladi.
     function readMesh(obj, limit, wantUv) {
         var count = attempt(function () { return obj.TriListsCount; }, 0);
         if (!count) return null;
@@ -102,7 +102,7 @@
                 var tri = list.Triangles[i], vs = [tri.Vertex1, tri.Vertex2, tri.Vertex3], ids = [];
                 if (wantUv && !uv) uv = attempt(function () { return uvGradient(vs, tri); }, null);
                 for (k = 0; k < 3; k++) {
-                    var x = Math.round(vs[k].x * 10), y = Math.round(vs[k].y * 10), z = Math.round(vs[k].z * 10);
+                    var x = Math.round(vs[k].x * 100), y = Math.round(vs[k].y * 100), z = Math.round(vs[k].z * 100);
                     var key = x + ',' + y + ',' + z;
                     if (seen[key] === undefined) { seen[key] = pos.length / 3; pos.push(x, y, z); }
                     ids.push(seen[key]);
@@ -154,6 +154,20 @@
         return out;
     }
 
+    // Kontur ichidagi aylanalarning Bazis'dagi aniq markazi va radiusi
+    function readCircles(list, out, deep) {
+        var n = list ? attempt(function () { return list.Count; }, 0) : 0, i;
+        for (i = 0; i < n; i++) attempt(function () {
+            var e = list[i];
+            if (attempt(function () { return e.IsCircle(); }, false) === true || Number(attempt(function () { return e.ElType; }, 0)) === 3) {
+                var c = attempt(function () { return e.CirRadius === undefined ? e.AsCircle() : e; }, e);
+                out.push([num(c.Center.x, 100), num(c.Center.y, 100), num(c.CirRadius, 1000)]);
+            } else if (deep < 4 && attempt(function () { return e.IsList(); }, false) === true) readCircles(attempt(function () { return e.AsList(); }, e), out, deep + 1);
+            return 1;
+        });
+        return out;
+    }
+
     function leaf(obj) {
         var hw = is(obj, FastT), panel = is(obj, PanelT);
         // '~$$$...' materialli obyektlar Bazis'ning yordamchi qutilari (gabarit ramkasi), mebel emas
@@ -194,6 +208,8 @@
         if (panel) {
             o.s = [num(obj.ContourWidth, 10), num(obj.ContourHeight, 10), num(obj.Thickness, 10)];
             o.tx = Number(attempt(function () { return obj.TextureOrientation; }, 0)) || 0;
+            var ci = readCircles(attempt(function () { return obj.Contour; }, null), [], 0);
+            if (ci.length) o.ci = ci;
             var e = readEdges(obj);
             if (e.length) o.e = e;
         }
@@ -300,7 +316,7 @@
         dbg.tex = tex.map(function (t) { return t.length; });
     })();
 
-    var text = ascii(JSON.stringify(head)) + '\n' + ascii(JSON.stringify({ meshes: meshes, tree: tree, mats: mats, tex: tex, dbg: dbg }));
+    var text = ascii(JSON.stringify(head)) + '\n' + ascii(JSON.stringify({ q: 100, meshes: meshes, tree: tree, mats: mats, tex: tex, dbg: dbg }));
     var data = attempt(function () { return require('zlib').gzipSync(Buffer.from(text, 'utf8')); }, null);
     var out = path.join(dir, 'nurafshon_model.n3d');
     fs.writeFileSync(out, data || text);

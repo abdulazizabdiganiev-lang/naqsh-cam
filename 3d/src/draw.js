@@ -27,7 +27,7 @@ function prepare() {
     D.hs.push({ x, y, d: h.d, h: h.h, q: h.q, z: h.a.z - b[2], face, t: tk });
   }
   D.types = [...types.values()].sort((a, c) => c.d - a.d || c.h - a.h); D.types.forEach((t, i) => { t.c = PAL[i % PAL.length]; });
-  const seenC = new Map(), cp = ['#7c2d12', '#155e75', '#3f6212', '#6b21a8', '#9f1239'], g = findCuts(l.triPos(), b, D.hs); D.face = g.face;
+  const seenC = new Map(), cp = ['#7c2d12', '#155e75', '#3f6212', '#6b21a8', '#9f1239'], g = findCuts(l.triPos(), b, D.hs, l.ci); D.face = g.face;
   D.cuts = g.cuts; for (const c of D.cuts) { const k = [c.name, c.size, c.extra, c.face].join('|'); if (!seenC.has(k)) seenC.set(k, { k, name: c.name, size: c.size, extra: c.extra, face: c.face, n: 0, c: cp[seenC.size % cp.length] }); seenC.get(k).n++; c.t = k; }
   D.ctypes = [...seenC.values()];
   if (D.mode == null) D.mode = 'h';
