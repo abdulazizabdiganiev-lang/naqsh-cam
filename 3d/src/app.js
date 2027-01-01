@@ -327,7 +327,7 @@ $('bS').onclick = async () => {
 };
 $('bList').onclick = () => {
   const open = $('list').hidden; closeAll(); if (!open) return;
-  const l = $('list'); l.textContent = ''; l.hidden = false; l.append(el('h2', '', title(S.at)));
+  const l = $('list'); l.textContent = ''; l.hidden = false; const cx = el('button', 'x', '×'); cx.setAttribute('aria-label', 'Yopish'); cx.onclick = closeAll; l.append(el('h2', '', title(S.at)), cx);
   const kids = S.at.c.filter((c) => !c.hwIn).sort((a, b) => (b.t === 'g') - (a.t === 'g'));
   for (const n of kids) {
     const r = el('div', 'ln'), i = el('button', 'it'); i.append(el('b', '', (n.a ? n.a + ' · ' : '') + title(n)), el('span', 'mut', dims(n) + (n.t === 'g' ? ` · ${n.count} detal` : '')));
