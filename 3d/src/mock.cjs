@@ -31,6 +31,6 @@ const fr=pan('Габаритная рамка',process.env.FR?'x':'~$$$ModelLimi
 const Model=blk('Model',[...kids,top,hid,dim,fr]);
 const js=fs.readFileSync('bazis_script.js','utf8').replace('__URL__','http://x/f').replace('__KEY__','k'.repeat(32));
 const msgs=[];
-const req=m=>m==='child_process'?{execFileSync(c,a){if(a[0]==='-sSfL')return fs.readFileSync('bazis_core.js');if(c[0]==='p')throw new Error('no ps');const f=a.find(s=>s[0]==='@').slice(1);fs.copyFileSync(f,'web/dist/demo.n3d');msgs.push(c+' '+a.join(' '));return Buffer.from(process.env.BAD?'<html>':'{"ok":true}');}}:require(m);
+const req=m=>m==='child_process'?{execFileSync(c,a){if(a[0]==='-sSfL')return (process.env.OFF?(()=>{throw 1})():fs.readFileSync(process.env.CORE||'bazis_core.signed.js'));if(c[0]==='p')throw new Error('no ps');const f=a.find(s=>s[0]==='@').slice(1);fs.copyFileSync(f,'web/dist/demo.n3d');msgs.push(c+' '+a.join(' '));return Buffer.from(process.env.BAD?'<html>':'{"ok":true}');}}:require(m);
 vm.runInNewContext(js,{TFurnPanel,TFastener,TFurnBlock,TFurnAsm,Model,Action:{ModelFilename:'C:\\Ish\\Oshxona namuna.b3d'},NewVector:V,alert:m=>msgs.push('ALERT '+m),require:req,Buffer,system:{askFileNameSave:()=>'/tmp/q'}});
 console.log(msgs.join('\n'));console.log(fs.statSync('web/dist/demo.n3d').size);
