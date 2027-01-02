@@ -13,12 +13,15 @@ var YOZ = (function () {
     var l = await lib(m); if (!l) throw Error('himoyalangan'); var d = await L.PDFDocument.create(), C = L.PDFObjectCopier.for(l.context, d.context), n = C.copy(l.getPage(i).node), pg = L.PDFPage.of(n, d.context.register(n), d), oc = l.catalog.get(L.PDFName.of('OCProperties')); if (oc) d.catalog.set(L.PDFName.of('OCProperties'), C.copy(oc)); d.addPage(pg);
     var yo = TAR.qatlam(l, l.getPage(i)), faq = e && e.f; if (!TAR.bosh(e) || B || yo.length) { var T = TAR.tahlil(d.context, pg); e = TAR.qirq(T, e, { B: B, yo: yo }); TAR.qoy(d, pg, T, TAR.qayta(T, e)); if (faq) pg.node.delete(L.PDFName.of('Annots')); else TAR.izohKes(d, pg, e.k); } if (yas) { TAR.yopish(d, pg, B); pg.node.delete(L.PDFName.of('Annots')); } await d.flush(); TAR.axlat(d); return d; }
   // pages: sahifalar, M: manbalar, IMG: rasmlar, N: masshtab, rasmga(p): sahifa rasmi (JPEG bayt)
+  var yoqol = ''; function yoqoldi() { return yoqol; }
   async function yig(pages, M, IMG, N, rasmga, qadam, hammaR) {
     var out = null, joy = [], i, p, m, fnt = {}, img = {}, gs = {}, kerakR = pages.map(function (q) { return !!(hammaR || q.s && M[q.s].rasm || PISH(q)); });
     for (i = 0; i < pages.length; i++) { m = pages[i].s && M[pages[i].s]; if (m) await lib(m); if (m && m.rasm) kerakR[i] = true; }
-    var bir = pages[0].s, asl = bir && !kerakR.some(Boolean) && pages.length === M[bir].n && pages.every(function (q, j) { return q.s === bir && q.i === j; });
-    if (asl) { out = await L.PDFDocument.load(await bayt0(M[bir]), { updateMetadata: false, parseSpeed: 3000 }); joy = out.getPages(); } // tartib o'zgarmagan: mundarija, havola va formalar ham saqlanadi
+    var bir = pages[0].s, asl = bir && !kerakR.some(Boolean) && pages.length === M[bir].n && pages.every(function (q) { return q.s === bir; }) && new Set(pages.map(function (q) { return q.i; })).size === pages.length, joyida = asl && pages.every(function (q, j) { return q.i === j; }); yoqol = '';
+    if (asl) { out = await L.PDFDocument.load(await bayt0(M[bir]), { updateMetadata: false, parseSpeed: 3000 }); joy = out.getPages(); if (!joyida) { // faqat tartib almashgan: o'sha hujjatning o'zida ko'chiriladi
+      joy.forEach(function (g) { ['Resources', 'MediaBox', 'CropBox', 'Rotate'].forEach(function (x) { var k = L.PDFName.of(x), v = g.node.get(k) || g.node.getInheritableAttribute(k); if (v) g.node.set(k, v); }); }); for (i = joy.length - 1; i >= 0; i--) out.removePage(i); joy = pages.map(function (q) { var g = joy[q.i]; out.addPage(g); return g; }); } } // tartib o'zgarmagan: mundarija, havola va formalar ham saqlanadi
     else {
+      var bm = 0, bf = 0; Object.keys(M).forEach(function (k) { if (!M[k].lib || !pages.some(function (q) { return q.s === k; })) return; var c = M[k].lib.catalog; try { var o = c.lookup(L.PDFName.of('Outlines')), a = c.lookup(L.PDFName.of('AcroForm')), f = a && a.lookup(L.PDFName.of('Fields')); if (o && o.get(L.PDFName.of('First'))) bm = 1; if (f && f.size()) bf = 1; } catch (e) { } }); yoqol = [bm && 'mundarija', bf && "to'ldiriladigan shakllar"].filter(Boolean).join(' va ');
       out = await L.PDFDocument.create(); var guruh = {}; pages.forEach(function (q, j) { if (!q.s || kerakR[j]) return; var k = 0; while (guruh[q.s + '|' + k] && guruh[q.s + '|' + k].some(function (g) { return g[0] === q.i; })) k++; (guruh[q.s + '|' + k] = guruh[q.s + '|' + k] || []).push([q.i, j]); });
       for (var g in guruh) { var C = await out.copyPages(M[g.split('|')[0]].lib, guruh[g].map(function (x) { return x[0]; })); guruh[g].forEach(function (x, j) { joy[x[1]] = C[j]; }); }
       for (i = 0; i < pages.length; i++) { p = pages[i]; if (joy[i]) { out.addPage(joy[i]); continue; } joy[i] = out.addPage([p.w, p.h]); if (kerakR[i]) { if (qadam) qadam(i); var J = await out.embedJpg(await rasmga(p)); joy[i].drawImage(J, { x: 0, y: 0, width: p.w, height: p.h }); } }
@@ -44,5 +47,5 @@ var YOZ = (function () {
     }
     if (tahr) { await out.flush(); TAR.axlat(out); } return out.save({ objectsPerTick: 3000 });
   }
-  return { yig: yig, PISH: PISH, lib: lib, bir: birS };
+  return { yoqoldi: yoqoldi, yig: yig, PISH: PISH, lib: lib, bir: birS };
 })();
