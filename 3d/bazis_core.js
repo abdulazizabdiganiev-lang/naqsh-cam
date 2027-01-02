@@ -4,7 +4,7 @@
     var MAX_BYTES = 19 * 1024 * 1024;
     var meshes = [], meshIndex = {}, hardwareCache = {};
     var stat = { parts: 0, blocks: 0, hidden: 0, hf: 0 };
-    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 8 };
+    var mats = [], matIndex = {}, texPaths = [], texIndex = {}, dbg = { v: 9 };
 
     function attempt(fn, def) {
         try { var v = fn(); return (v === undefined || v === null) ? def : v; } catch (e) { return def; }
@@ -307,10 +307,12 @@
             lines.push(texPaths[i] + '|' + small[i]);
         }
         fs.writeFileSync(list, lines.join('\r\n'), 'utf8');
-        var ps = "Add-Type -AssemblyName System.Drawing; Get-Content -Encoding UTF8 -LiteralPath '" + list.replace(/'/g, "''") + "' | ForEach-Object { " +
-            "$p = $_.Split('|'); try { $i = [System.Drawing.Image]::FromFile($p[0]); $k = [Math]::Min(1, 512 / [Math]::Max($i.Width, $i.Height)); " +
+        var ps = "Add-Type -AssemblyName System.Drawing; $c = $null; try { $c = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' } | Select-Object -First 1; " +
+            "$e = New-Object System.Drawing.Imaging.EncoderParameters(1); $e.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]75) } catch { $c = $null }; " +
+            "Get-Content -Encoding UTF8 -LiteralPath '" + list.replace(/'/g, "''") + "' | ForEach-Object { " +
+            "$p = $_.Split('|'); try { $i = [System.Drawing.Image]::FromFile($p[0]); $m = $i.Width; if ($i.Height -gt $m) { $m = $i.Height }; $k = 1.0; if ($m -gt 512) { $k = 512.0 / $m }; " +
             "$w = [Math]::Max(1, [int]($i.Width * $k)); $h = [Math]::Max(1, [int]($i.Height * $k)); $b = New-Object System.Drawing.Bitmap($i, $w, $h); " +
-            "$b.Save($p[1], [System.Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose(); $i.Dispose() } catch { } }";
+            "if ($c) { $b.Save($p[1], $c, $e) } else { $b.Save($p[1], [System.Drawing.Imaging.ImageFormat]::Jpeg) }; $b.Dispose(); $i.Dispose() } catch { } }";
         try { require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 60000 }); }
         catch (e) { dbg.ps = String(e.message || e).slice(0, 120); }
         for (i = 0; i < texPaths.length; i++) {
@@ -357,4 +359,4 @@
         alert('Model botga yuborildi: ' + name + '\nDetallar: ' + stat.parts + ', bloklar: ' + stat.blocks + note);
     } else manual(res && res.error ? res.error : 'server javob bermadi');
 })();
-// N3D_SIGN 8 J8gEparRj6eNbwkBBWO32hG8wNPksH78XRmv+d4PwGT+nQSgDAe7Ff+RScv7Sc4Wnbdc+LkyN7RfLRT8VR5u8VTn/KEAImGjk8hqXDD94Y+cczF4hkgg4vrLw8/S444L2rpAtojibojCv0FuJ9WFDGbrxK6fkV3czrBnGVeMySanAs8GUipq/v9KdRNhRVstixnsb+A/JCVWa4XQmhzeiOTO2NZoSOxQRuz7+giIrsplhtc/FbU2bFSg1Qvvc25yoPBeVJRWab0oU1XD9Zk6aJH3B6A+pJLNk1QgSLP0G5q5KbG6ca6qZ6L/cdlGpQOsFd5gzTCl2ArH1JzWG7RMWIRnZwSdJpteLiSx6PCCZkE3Gezm10ar/5oZBbMQAT1HzPddzOI+K3n7R16aC5S+5reB+rpMTIzU9Dw8KsLSHzbzu/bFnA3VlzCqqQ+xY0Wj+7qjX+2OvbBFFAHBqYtHv5MjgNLPf/7BHRmSyyz9aUZaS1dnGGnSjyT4b+qzdxF7
+// N3D_SIGN 9 RzWu0ngGP88AT7gaj3i2M6rhDK/z8Paxdb/VP4R1lWefbI68aLH439Cti7B0KJ4ZjdK1ImUon1hMCc8ldDzz/7BsJC2ctMXzTBL44OKYFZX5rf7kTGd2BGBu4YC5gbQmX90qoH6ZH0FZxTVYXrg8ykHVOZmlNXl83NwWyWTjiFo4vAJXHkmNvFXO2pJ4E6jDtVjO6BNlkjWLogNDrNx2pMMVpPh67dWiwpSHU5T3vqQARgC1sx7scyAzxEcNxfEkHKy7XjFYPJy9ZIlt11Z7LBtkwjmYrG/4N3Wr/ncmTc+e3pLWbFk8qmZaoCTp7F154AwLnvlqpisCuldk9bz3AISuLxvRTsDa/qLcfhox1aY8UdpaNX21V/d10batRR7rkD+KMLwm2xVajwkHWJgeQmKJ+kQiLW2ibNEtGQ3cjFPR7DI/aXmS4LoAiJTGIzNj6Y2OHRj0GdN26cacNbM064LJYFpT/yAqbTllmBbnuMRhooGU0tNf4ArpBpvfKEvn
