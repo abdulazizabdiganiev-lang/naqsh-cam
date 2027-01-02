@@ -25,7 +25,7 @@ var SH = (function () {
     j = { W: W, Y: Y, R: R, P: P, h: Y[Y.length - 1] }; if (JK.size > 60) JK.clear(); JK.set(kl, j); return j; }
   function olch(a) { // qutisimon belgining eni va bo'yi
     if (a.t === 'img') return [a.w, a.h]; if (a.t === 'izoh') return [20, 20]; if (a.t === 'jad') return [a.w, jad(a).h]; if (a.t === 'stamp') return [en(a.s, a.fs, 1) + a.fs * 1.4, a.fs * 2]; var L = satr(a), w = Math.max.apply(null, L.map(function (s) { return en(s, a.fs, a.b, a.fn); })), h = L.length * a.fs * LH; if (a.bg && a.bg !== 'yoq') { w = Math.max(w, a.cw); h = Math.max(h, a.ch); } return [Math.max(w, 4), h]; }
-  function uzun(a, N) { return Math.hypot(a.x2 - a.x1, a.y2 - a.y1) * 25.4 / 72 * (a.N || N); } // a.N: shu sahifaning masshtabi
+  function uzun(a, N) { return Math.hypot(a.x2 - a.x1, (a.y2 - a.y1) * (a.Y || 1)) * 25.4 / 72 * (a.N || N); } // a.N: shu sahifaning masshtabi, a.Y: bo'yi eniga nisbatan necha marta boshqacha (cho'zilgan PDF)
   function bolak(a, N) { N = a.N || N;
     var o = [], c = a.c, w = a.w, op = a.o == null ? 1 : a.o, m, z, X, Y, W, H;
     if (a.t === 'pen' || a.t === 'mark') return [{ t: 'yol', d: egri(a.p), s: c, w: w, o: op, mul: a.t === 'mark' }];
@@ -38,7 +38,7 @@ var SH = (function () {
       return o; }
     X = Math.min(a.x1, a.x2); Y = Math.min(a.y1, a.y2); W = Math.abs(a.x2 - a.x1); H = Math.abs(a.y2 - a.y1); var I = [1, 0, 0, 1, 0, 0];
     if (a.t === 'rect') return [{ t: 'yol', d: qut(I, X, Y, W, H), s: c, w: w, f: a.f ? c : '', fo: 0.22, o: op }];
-    if (a.t === 'yuza') { var ko = 25.4 / 72 * (N || 1), yz = W * ko * H * ko / 1e6, yo = function (v) { return String(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10); }, S2 = [yo(W * ko) + ' × ' + yo(H * ko), (yz >= 0.01 ? Math.round(yz * 1000) / 1000 + ' m²' : Math.round(yz * 1e6) / 100 + ' sm²').replace('.', ',')]; o.push({ t: 'yol', d: qut(I, X, Y, W, H), s: c, w: w, f: c, fo: 0.12, o: op }); m = mt({ x: X + W / 2, y: Y + H / 2, q: a.q ? -a.q : 0 }); S2.forEach(function (s, i) { o.push({ t: 'mat', m: sil(m, -en(s, a.fs, 0) / 2, (i ? 1.05 : -0.2) * a.fs), s: s, fs: a.fs, c: c, o: op }); }); return o; }
+    if (a.t === 'yuza') { var ko = 25.4 / 72 * (N || 1), kb = ko * (a.Y || 1), yz = W * ko * H * kb / 1e6, yo = function (v) { return String(v >= 100 ? Math.round(v) : Math.round(v * 10) / 10); }, S2 = [yo(W * ko) + ' × ' + yo(H * kb), (yz >= 0.01 ? Math.round(yz * 1000) / 1000 + ' m²' : Math.round(yz * 1e6) / 100 + ' sm²').replace('.', ',')]; o.push({ t: 'yol', d: qut(I, X, Y, W, H), s: c, w: w, f: c, fo: 0.12, o: op }); m = mt({ x: X + W / 2, y: Y + H / 2, q: a.q ? -a.q : 0 }); S2.forEach(function (s, i) { o.push({ t: 'mat', m: sil(m, -en(s, a.fs, 0) / 2, (i ? 1.05 : -0.2) * a.fs), s: s, fs: a.fs, c: c, o: op }); }); return o; }
     if (a.t === 'hide') return [{ t: 'yol', d: qut(I, X, Y, W, H), f: '#000000', o: 1 }];
     if (a.t === 'oval') { var rx = W / 2, ry = H / 2, x0 = X + rx, y0 = Y + ry; return [{ t: 'yol', d: [['M', x0 + rx, y0], ['C', x0 + rx, y0 + ry * K, x0 + rx * K, y0 + ry, x0, y0 + ry], ['C', x0 - rx * K, y0 + ry, x0 - rx, y0 + ry * K, x0 - rx, y0], ['C', x0 - rx, y0 - ry * K, x0 - rx * K, y0 - ry, x0, y0 - ry], ['C', x0 + rx * K, y0 - ry, x0 + rx, y0 - ry * K, x0 + rx, y0], ['Z']], s: c, w: w, f: a.f ? c : '', fo: 0.22, o: op }]; }
     m = mt(a); z = olch(a);
