@@ -25,8 +25,8 @@ var SH = (function () {
     j = { W: W, Y: Y, R: R, P: P, h: Y[Y.length - 1] }; if (JK.size > 60) JK.clear(); JK.set(kl, j); return j; }
   function olch(a) { // qutisimon belgining eni va bo'yi
     if (a.t === 'img') return [a.w, a.h]; if (a.t === 'izoh') return [20, 20]; if (a.t === 'jad') return [a.w, jad(a).h]; if (a.t === 'stamp') return [en(a.s, a.fs, 1) + a.fs * 1.4, a.fs * 2]; var L = satr(a), w = Math.max.apply(null, L.map(function (s) { return en(s, a.fs, a.b, a.fn); })), h = L.length * a.fs * LH; if (a.bg && a.bg !== 'yoq') { w = Math.max(w, a.cw); h = Math.max(h, a.ch); } return [Math.max(w, 4), h]; }
-  function uzun(a, N) { return Math.hypot(a.x2 - a.x1, a.y2 - a.y1) * 25.4 / 72 * N; }
-  function bolak(a, N) {
+  function uzun(a, N) { return Math.hypot(a.x2 - a.x1, a.y2 - a.y1) * 25.4 / 72 * (a.N || N); } // a.N: shu sahifaning masshtabi
+  function bolak(a, N) { N = a.N || N;
     var o = [], c = a.c, w = a.w, op = a.o == null ? 1 : a.o, m, z, X, Y, W, H;
     if (a.t === 'pen' || a.t === 'mark') return [{ t: 'yol', d: egri(a.p), s: c, w: w, o: op, mul: a.t === 'mark' }];
     if (a.t === 'line') return [{ t: 'yol', d: [['M', a.x1, a.y1], ['L', a.x2, a.y2]], s: c, w: w, o: op }];
